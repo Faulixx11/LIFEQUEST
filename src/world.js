@@ -1,3 +1,4 @@
+import {field} from './field.js'
 import * as T from 'three'
 import {building,person} from './models.js'
 import {furnish, catalog} from './items.js'
@@ -85,6 +86,7 @@ const wood='#985939',cream='#fff0c1'
 export function world(canvas,s,hook){
  const r=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false})
  r.shadowMap.type=T.PCFSoftShadowMap
+ const trip=field(r,canvas,s,hook),outside=()=>s.zone!=='home'
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.1,165),light=new T.DirectionalLight(0xffedc3,2.25),hemi=new T.HemisphereLight(0xfff9ef,0xffd5b9,1.8)
  scene.add(light,hemi,light.target)
  Object.assign(light.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:.5,far:90});light.shadow.normalBias=.025;light.shadow.bias=-.0002;light.castShadow=true
@@ -118,6 +120,7 @@ export function world(canvas,s,hook){
  grad.addColorStop(0,'#2c2013');grad.addColorStop(.58,'#36241999');grad.addColorStop(1,'#36241900');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64)
  const shade=new T.CanvasTexture(cv)
  function setup(){
+  if(outside()){trip.refresh();return}
   seed=4654;clear(root);root=group(scene);npcs=[];blocks=[];targets=[];fx=[];ghost=null;placing=null;previewed=false;destination=null;focus=null;sit=false
   quality=s.quality==='Auto'?(innerWidth<740?'Low':'High'):s.quality;low=quality==='Low'
   r.shadowMap.enabled=!low
@@ -300,6 +303,12 @@ export function world(canvas,s,hook){
    box(floor,['#e88160','#9c90d0','#58b7a4','#4899a4'][room],0,.008,0,5,.02,3.5)
    let glow=new T.PointLight(0xffb762,18,10);glow.position.set(1,3,-2);root.add(glow)
    mark(0,4,1.48,'exit',0,'Nach draußen')
+   if(room===0&&s.trophy){
+    cyl(fixed,'#384568',0,.6,-4,.56,1.2,.7);cyl(fixed,'#f1bc64',0,1.22,-4,.57,.13)
+    for(let k of [-1,1])for(let n=0;n<3;n++)cyl(fixed,'#ffcb71',k*(.18+n*.1),1.85+n*.18,-4,.062,.76,.5).rotation.z=k*(n*.21-.45)
+    mesh(fixed,new T.OctahedronGeometry(.33),'#6bffe9',0,1.76,-4,1,1.55,1)
+    block(0,-4,.56)
+   }
    for(let j=0;j<min(9,s.history.length);j++){box(fixed,wood,-1+j*.25,1.8,-4.85,.22,.31,.06);box(fixed,j%2?'#ebaf61':'#97cec3',-1+j*.25,1.8,-4.8,.17,.26,.05)}
   }
   if(room<0&&worldLevel()>=8){
@@ -369,6 +378,7 @@ export function world(canvas,s,hook){
   requestAnimationFrame(frame)
   if(document.hidden||ms-last<(hook.busy()&&!previewed?65:low?30:14))return
   const dt=min(.055,(ms-last)/1000);last=ms;const t=tick.value+=dt
+  if(outside()){trip.tick(dt);return}
   const pressed=(...a)=>Number(a.some(k=>keys[k]))
   if(!hook.busy()&&!placing){
    camYaw+=(pressed('KeyQ')-pressed('KeyE'))*dt*1.95
@@ -409,11 +419,12 @@ export function world(canvas,s,hook){
   if(t>stamp){stamp=t+.12;focus=nearest();hook.prompt(focus,sit)}
   updateCamera(dt);r.render(scene,camera)
  }
- function reset(){keys={};joy=[0,0];destination=null;drag=null}
+ function reset(){trip.reset();keys={};joy=[0,0];destination=null;drag=null}
  addEventListener('blur',reset)
- addEventListener('keyup',e=>keys[e.code]=false)
+ addEventListener('keyup',e=>{trip.up(e);keys[e.code]=false})
  addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return
+  if(outside())return trip.key(e)
   if(e.code==='Escape'){hook.escape();return}
   if(hook.busy())return
   if(['Space','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
@@ -431,15 +442,15 @@ export function world(canvas,s,hook){
   let spot=pointer.ray.intersectPlane(plane,v())
   if(spot&&ground(spot.x,spot.z))return spot
  }
- canvas.onwheel=e=>{e.preventDefault();zoom=clamp(zoom+e.deltaY*.012,5,21)}
+ canvas.onwheel=e=>{if(outside())return trip.pointer('wheel',e);e.preventDefault();zoom=clamp(zoom+e.deltaY*.012,5,21)}
  canvas.oncontextmenu=e=>e.preventDefault()
  const fingers=new Map()
- canvas.onpointerdown=e=>{
+ canvas.onpointerdown=e=>{if(outside())return trip.pointer('down',e);
   canvas.setPointerCapture(e.pointerId);fingers.set(e.pointerId,e)
   drag={x:e.clientX,y:e.clientY,a:camYaw,p:pitch,moved:false}
   if(fingers.size===2){let [a,b]=[...fingers.values()];drag.pin=hypot(a.clientX-b.clientX,a.clientY-b.clientY);drag.zoom=zoom;drag.moved=true}
  }
- canvas.onpointermove=e=>{
+ canvas.onpointermove=e=>{if(outside())return trip.pointer('move',e);
   if(!drag||!fingers.has(e.pointerId))return
   fingers.set(e.pointerId,e)
   let dx=e.clientX-drag.x,dy=e.clientY-drag.y
@@ -448,7 +459,7 @@ export function world(canvas,s,hook){
   if(drag.pin){let [a,b]=[...fingers.values()];if(b)zoom=clamp(drag.zoom+(drag.pin-hypot(a.clientX-b.clientX,a.clientY-b.clientY))*.03,5,21);return}
   camYaw=drag.a-dx*.006;pitch=clamp(drag.p+dy*.004,.19,1.28)
  }
- canvas.onpointerup=e=>{
+ canvas.onpointerup=e=>{if(outside())return trip.pointer('up',e);
   fingers.delete(e.pointerId)
   if(drag&&!drag.moved){
    let p=hit(e);if(p){
@@ -458,7 +469,7 @@ export function world(canvas,s,hook){
   }
   drag=null
  }
- canvas.onpointercancel=e=>{fingers.delete(e.pointerId);drag=null}
+ canvas.onpointercancel=e=>{if(outside())return trip.pointer('cancel',e);fingers.delete(e.pointerId);drag=null}
  function place(obj,type,grid){
   let tmp=new T.Group();tmp.add(type==='building'?building(obj.type,max(1,obj.level),obj.color):furnish(obj.item))
   ghost=batch(tmp);ghost.material.transparent=true;ghost.material.opacity=.74;root.add(ghost)
@@ -487,7 +498,16 @@ export function world(canvas,s,hook){
   room=n;player.copy(n<0?previous||v(0,0,4.7):v(0,0,2.4));camYaw=0;setup();hook.hud()
  }
  function preview(style){clear(hero);hero=person(style);root.add(hero);hero.position.copy(player);previewed=true}
- setup();requestAnimationFrame(frame)
+ function switchTo(zone,x,z){
+  reset();s.zone=zone;room=-1
+  if(outside()){
+    if(root){clear(root);root=null}
+    low=s.quality==='Low'||(s.quality==='Auto'&&innerWidth<740)
+    trip.start(zone,x,z)
+  }else{trip.stop();setup()}
+ }
+ switchTo(s.zone);requestAnimationFrame(frame)
+ addEventListener('resize',()=>{if(outside())trip.resize()})
  function vacant(b){let turn=abs(sin(b.rot))>.5;return room<0&&edge(b.x,b.z)>4&&free(b.x,b.z,turn?1.9:2.4,turn?2.4:1.9,b)}
- return {setup,vacant,interact,reset,enter,travel,preview,room:()=>room,position:()=>player,unpreview(){if(previewed){preview(s.style);previewed=false;shadow(hero,0,0,.53)}},joy(x,z){joy=[x,z]},rotate,place,confirmPlace,grid(g){if(placing){placing.grid=g;updateGhost()}},shift(x,z){if(placing){placing.x+=x;placing.z+=z;updateGhost()}},photo(){r.render(scene,camera);canvas.toBlob(blob=>hook.download(blob,'Insel.png'))},weather:()=>weather}
+ return {setup,vacant,switchTo,cast:trip.cast,warp:trip.warp,interact:()=>outside()?trip.interact():interact(),reset,enter,travel,preview:a=>outside()?trip.preview(a):preview(a),room:()=>room,position:()=>outside()?trip.position():player,unpreview(){if(outside())return trip.unpreview();if(previewed){preview(s.style);previewed=false;shadow(hero,0,0,.53)}},joy(x,z){if(outside())trip.joy(x,z);else joy=[x,z]},rotate,place,confirmPlace,grid(g){if(placing){placing.grid=g;updateGhost()}},shift(x,z){if(placing){placing.x+=x;placing.z+=z;updateGhost()}},photo(){if(outside())trip.photo();else r.render(scene,camera);canvas.toBlob(blob=>hook.download(blob,'Insel.png'))},weather:()=>weather}
 }

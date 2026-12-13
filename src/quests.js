@@ -58,7 +58,7 @@ section('Schule',1,'iLN',`
 25!K|Ein Thema auf einer Seite|Verdichte ein Kapitel zu einer Lernübersicht mit einem eigenen Beispiel und einer Skizze.|Eine Lernseite|Heft, Stifte
 45!g|Schülerredaktion|Schreibt zu zweit einen Bericht über ein Schulereignis ohne Namen und lest gegenseitig Korrektur.|Ein überarbeiteter Bericht|Papier, Stifte
 60!W|Referat in Etappen|Verteile Recherche, Gliederung und einen Probedurchlauf auf drei Tage.|Ein geprobtes Referat|Quellen, Notizen
-30!|Geometrie im Zimmer|Miss einen Raum aus und zeichne einen Grundriss im Maßstab eins zu hundert.|Ein maßstäblicher Grundriss|Maßband, kariertes Papier
+30!|Die Stadt auf der Brücke|Plane auf kariertem Papier ein Brückenviertel mit Wohnungen, einem Markt und kurzen Wegen für alle. Wähle einen Maßstab, damit es auf ein Blatt passt.|Ein begehbarer Stadtplan mit Legende|Stift, kariertes Papier
 `)
 
 section('Lernen',1,'bLN',`
@@ -126,6 +126,15 @@ function words(value) {
 }
 export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) {
   const f = filters
+  const available=words(f.materials), avoid=words(f.avoid)
+  const mode={
+    quick:q=>q.min>=5&&q.min<=15, short:q=>q.min>=15&&q.min<=30,
+    standard:q=>q.min>=30&&q.min<=60, great:q=>q.min>=60&&q.min<=180,
+    day:q=>q.min>=180, weekend:q=>q.type==='Weekly'||q.type==='Epic',
+    cozy:q=>q.mood==='ruhig'&&q.kind==='Freizeit',
+    discovery:q=>q.place==='out'||['Entdeckung','Natur','Kultur','Abenteuer'].includes(q.cat),
+    creative:q=>q.mood==='kreativ',knowledge:q=>q.kind==='Lernen'
+  }[f.mode]
   const fav = new Set(favorites), skip = new Set(blocked), seen = new Map()
   const now = new Date(), hour = now.getHours(), season = 'vvfffssshhhv'[now.getMonth()]
   const interests = words(f.interests), goals = words(f.goals)
@@ -142,9 +151,14 @@ export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) 
       f.social && !!q.social !== (f.social === 'group') || f.cat && f.cat !== q.cat ||
       f.kind && f.kind !== q.kind || f.budget === 'free' && q.cost ||
       f.novelty && known !== (f.novelty === 'known')) continue
-    const hay = norm([q.cat, q.title, q.desc, q.goal, q.tags].join(' '))
+    if(typeof mode==='function'&&!mode(q))continue
+    const hay = norm([q.cat, q.title, q.desc, q.goal, q.tags, q.materials,q.requires].join(' '))
+    if(avoid.some(w=>hay.includes(w)))continue
+    const material=norm(q.materials)
+    if(available.length&&material&&!available.some(w=>material.includes(w)))continue
     const hits = terms => Math.min(2, terms.filter(w=>hay.includes(w.length > 5 ? w.replace(/(en|er|es|em|e|n)$/,'') : w)).length)
     let score = Math.random() * 4 + hits(interests) * 5 + hits(goals) * 4
+    if(available.length&&material)score+=6
     if (f.mood && q.mood === f.mood) score += 12
     if (fav.has(q.id)) score += 3
     if (seen.has(q.id)) score -= Math.max(0, 12 - (now - seen.get(q.id)) / 86400000)
@@ -174,7 +188,7 @@ export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) 
 
 section('Sprachen',1,'bLN',`
 15|Bonjour|Lerne zehn französische Wörter rund ums Frühstück.|Zehn Wörter geübt|Wörterbuch
-5|Zimmerreise|Benenne fünf Dinge um dich herum auf Englisch.|Fünf Gegenstände
+5|Zimmerreise|Erkläre einem erfundenen englischen Gast, wo er bei dir etwas zum Schreiben findet. Umschreibe Wörter, die dir fehlen.|Eine verständliche Wegbeschreibung
 10|Mein Tag|Erzähle in einer Fremdsprache von gestern.|Drei Sätze
 15K|Postkarte|Schreibe einen fiktiven Urlaubsgruß auf Spanisch.|Ein kurzer Gruß|Wörterbuch, Papier
 10g|Im Laden|Spielt einen Einkauf in eurer Lernsprache.|Ein Dialog
@@ -503,7 +517,7 @@ section('Praktische Fähigkeiten',4,'iLN',`
 10|Schleifenkunst|Übe eine gleichmäßige Schleife an einem losen Schuh.|Eine gebundene Schleife|Schuh
 15|Briefumschlag|Falte aus einem Blatt einen Umschlag für eine Karte.|Eine passende Hülle|Papier, Kleber
 10|Handtuchtrick|Falte drei Handtücher auf dieselbe Größe.|Ein gleichmäßiger Stapel|Handtücher
-15|Maß nehmen|Miss Breite, Höhe und Tiefe einer Schachtel und übertrage sie in eine Skizze.|Drei Maße|Lineal, Schachtel
+15|Eine Schachtel für Schätze|Falte aus Altpapier einen Einsatz für eine Schachtel. Passe seine Fächer an deine Schätze an.|Ein Einsatz für zwei verschiedene Fundstücke|Papier, Schachtel
 10|Verpackung lesen|Finde Füllmenge, Zutaten und Lagerhinweise auf einer Packung.|Drei Angaben|Verpackung
 15K|Geschenkverpackung|Verpacke ein Buch mit wiederverwendbarem Papier.|Ein verpacktes Buch|Papier, Klebeband
 10|Kleiderzeichen|Entschlüssle die Pflegesymbole eines Shirts mit einer Legende.|Ein erklärtes Etikett|Shirt, Symboltabelle
@@ -605,7 +619,7 @@ section('Haushalt',0,'iFA',`
 30!|Schubladenprojekt|Räume eine eigene Schublade aus, wische sie aus und ordne alles neu ein.|Eine übersichtliche Schublade|Tuch
 25!|Garderobencheck|Probiere selten getragene Kleidung an und lege Unpassendes zur Besprechung beiseite.|Eine geprüfte Auswahl
 45!g|Spieletag danach|Bringt gemeinsam einen genutzten Spielbereich in Ordnung und prüft ein Spiel auf Vollständigkeit.|Ein aufgeräumter Bereich
-60!W|Zimmer in Etappen|Widme dich an drei Tagen je einer Ecke deines Zimmers und gib herumliegenden Dingen einen Platz.|Drei geordnete Ecken
+60!W|Eine Miniwerkstatt|Gestalte aus vorhandenem Material einen Platz für dein Hobby. Probiere ihn aus und ändere später, was dich beim Arbeiten noch stört.|Ein getesteter und verbesserter Hobbyplatz
 `)
 
 section('Selbstständigkeit',0,'bLN',`
@@ -625,7 +639,7 @@ section('Selbstständigkeit',0,'bLN',`
 15|Wiederverwenden|Finde drei sinnvolle neue Nutzungen für eine leere Schachtel und teste eine.|Eine verwendete Schachtel|Schachtel
 10|Frühstart|Stelle einen eigenen Wecker für den nächsten Schultag und prüfe den Wochentag.|Ein geprüfter Wecker|Wecker
 15g|Absprachen|Vereinbare für einen Ausflug mit deiner Familie Treffpunkt und Rückkehrzeit.|Ein gemeinsamer Plan
-10|Wünsche sortieren|Unterscheide für eine fiktive Packliste Notwendiges und Extras.|Zwei Gruppen|Papier, Stift
+10|Handgepäck im Regen|Plane einen Tagesausflug mit wenig Gepäck. Was würdest du anders mitnehmen, wenn es plötzlich regnet? Begründe die Änderung.|Eine wetterfeste Variante|Papier, Stift
 15|Eigenes Frühstück|Bereite dir ein einfaches kaltes Frühstück zu und hinterlasse den Platz sauber.|Ein fertiges Frühstück|Vorräte
 15|Etikettenvergleich|Vergleiche zwei Produkte nach Inhalt, Menge und Verpackungsart.|Drei verglichene Merkmale|Zwei Produkte
 30!g$|Kleine Besorgung|Besorgt gemeinsam einen abgesprochenen Alltagsartikel und prüft den Einkaufszettel.|Eine erledigte Besorgung|Einkaufszettel|Abgesprochenes Budget
@@ -660,5 +674,103 @@ section('Spaß',8,'bFK',`
 45!g|Improtheater|Zieht Zettel mit erfundenen Rollen und Orten. Spielt spontan drei kurze Szenen.|Drei Szenen|Zettel, Stifte
 60!g|Spielenachmittag|Probiert gemeinsam ein neues altersgerechtes Gesellschaftsspiel aus und erklärt euch die Regeln.|Eine Spielrunde|Gesellschaftsspiel
 90!E|Eigener Rätselpfad|Entwirf über mehrere Tage eine Geschichte mit Bilderrätsel, Suchaufgabe und Lösungswort. Teste alle Hinweise.|Ein lösbarer Rätselpfad|Papier, Stifte
+`)
+
+// Neue Kapitel werden unten angehängt. So bleiben alle bisherigen IDs stabil.
+section('Strategie und Logik',1,'iLN',`
+10|Fähre für fünf|Eine Fähre trägt zwei Menschen. Alle können sie steuern. Wie viele Überfahrten braucht eine Fünfergruppe mindestens? Lege die Fahrten mit Spielsteinen nach.|Ein Ablauf mit Rückfahrten|Fünf Spielsteine
+15|Drei Kisten|Beschrifte Kisten mit Apfel, Birne, Mix. Alle Schilder sind falsch. Aus welcher Kiste musst du eine Frucht ziehen, um alle richtig zuzuordnen?|Eine begründete Wahl|Papier
+25|Schon wieder Stau|Zeichne zwei Wege von einem Dorf zum Hafen. Baue einen Umweg ein, sodass jedes Haus auch nach einer Brückensperre erreichbar bleibt.|Ein geprüftes Wegenetz|Papier, Stift
+30!|Der Rat von Greenhaven|Entwirf eine Regel für die Verteilung von zehn Marktständen auf drei Gilden unterschiedlicher Größe. Teste sie, wenn eine vierte hinzukommt.|Eine Regel und ein Grenzfall
+20g|Rätsel auf Bestellung|Erfindet füreinander ein Rätsel mit genau drei Hinweisen. Überprüft, ob mehrere Lösungen möglich sind.|Eine eindeutige Lösung
+60!W|Das eigenwillige Schachbrett|Erfinde eine friedliche Schachfigur mit einem neuen Zugmuster. Teste an zwei Tagen, welche Felder sie erreichen kann.|Eine Spielregel und ein Testplan|Schachbrett oder Papier
+`)
+section('Philosophie',2,'bLN',`
+5|Geliehene Zeit|Würdest du einen Tag wiederholen, auch wenn du dabei nichts verändern kannst? Begründe deine Antwort.|Ein Gedanke
+10|Das reparierte Schiff|Alle Bretter eines Schiffs werden ersetzt. Ist es noch dasselbe Schiff? Finde einen Vergleich aus deinem Alltag.|Ein Vergleich
+15|Glück oder Glücksgefühl|Erfinde zwei Figuren, die unter einem guten Leben etwas völlig anderes verstehen. Worin wären sie sich trotzdem einig?|Eine Gemeinsamkeit
+20g|Gerecht geteilt|Diskutiert mit einer vertrauten Person, wann eine gleiche Aufteilung ungerecht wäre. Tauscht eure Perspektiven.|Ein Gegenbeispiel
+30!K|Der letzte Traum|Schreibe einen kurzen Dialog über eine Welt, in der nur eine Person träumen kann. Wer darf über ihre Träume bestimmen?|Eine Szene mit zwei Sichtweisen|Notizbuch
+45!W|Gedankenlabor|Halte an drei verschiedenen Tagen einen Moment fest, in dem du etwas schön fandest. Entwickle daraus deine eigene Definition von Schönheit.|Eine persönliche Definition|Notizbuch
+`)
+section('Geschichte',2,'bLN',`
+10|Unsichtbare Arbeit|Betrachte ein Bild von einem historischen Marktplatz. Welche Arbeit musste schon vor Öffnung des Markts getan werden?|Eine begründete Vermutung|Geschichtsbuch
+15|Zeitreise mit Gepäck|Wähle einen Gegenstand von heute. Recherchiere, welche Alternative es vor hundert Jahren gab.|Ein Vergleich mit Quelle|Buch oder Recherchezugang
+20|Wappen lesen|Suche ein historisches Stadtwappen und finde heraus, was sein auffälligstes Bild bedeutet.|Eine belegte Symbolerklärung|Stadtchronik oder Recherchezugang
+30!K|Eine Nachricht reist|Zeichne nach, wie eine mittelalterliche Nachricht von einer Handelsstadt zur nächsten gekommen sein könnte. Markiere Unsicherheiten.|Eine kommentierte Route|Atlas, Stift
+45!|Zwei Stimmen|Lies zwei unterschiedliche Darstellungen eines historischen Ereignisses. Was wird jeweils ausgelassen und wer erzählt?|Ein Vergleich mit Quellen|Zwei Darstellungen
+180!o|Spuren einer Epoche|Plant mit einer vertrauten Begleitung eine kostenlose Route zu öffentlichen Gebäuden aus einer Epoche. Prüft Wege und Pausen vorab. Haltet vor Ort ein Baudetail im Bild fest.|Eine Skizze mit zeitlicher Einordnung|Papier, Stift|Sichere Begleitung und erreichbare Gebäude
+`)
+section('Politik',2,'bLN',`
+10|Wo wird entschieden?|Finde auf einer offiziellen Informationsseite oder im Schulbuch heraus, wer über öffentliche Spielplätze entscheidet.|Eine Zuständigkeit geklärt|Schulbuch oder Recherchezugang
+15|Die leere Parkbank|Ein fiktiver Stadtrat hat Geld für Sitzbänke oder Schattenbäume. Erkläre je einen guten Grund für beide Ideen.|Zwei Argumente
+20|Frei erfundene Verfassung|Gib einer erfundenen Insel drei Grundrechte. Wie könnten Bewohner erkennen, ob eines missachtet wurde?|Drei konkrete Beispiele
+25g|Mehrheit und Minderheit|Simuliert eine Abstimmung über einen Ausflugsort. Findet anschließend eine Lösung, die auch die kleinste Gruppe einbezieht.|Ein Kompromiss
+30!|Vom Vorschlag zum Gesetz|Zeichne aus deinem Schulbuch den Weg einer Gesetzesidee durch die Institutionen deines Landes nach.|Ein Diagramm mit Stationen|Schulbuch, Papier
+45!W|Morgenblatt|Vergleiche, wie zwei seriöse Nachrichtenquellen über dasselbe öffentliche Ereignis berichten. Schreibe später eine eigene sachliche Überschrift.|Eine nachvollziehbare Überschrift|Zwei Artikel
+`)
+section('Naturwissenschaften',1,'bLN',`
+5|Warum ist der Himmel blau?|Suche in einem Wissensbuch eine Erklärung zur Lichtstreuung. Formuliere einen Satz für ein jüngeres Kind.|Eine verständliche Erklärung|Wissensbuch
+10|Was schwimmt?|Lege einen geschlossenen Deckel und einen kleinen Stein in eine Schüssel Wasser. Vermute zuerst, was passiert und warum.|Eine Beobachtung mit Vermutung|Schüssel, Wasser, Deckel, Stein
+15|Der Schatten eines Würfels|Leuchte mit einer gewöhnlichen Taschenlampe aus verschiedenen Richtungen auf einen Spielwürfel. Wie verändert sich der Schatten?|Zwei Schattenformen verglichen|Taschenlampe, Spielwürfel
+20K|Miniatursonnensystem|Nutze Papierpunkte, um ein Modell des Sonnensystems zu legen. Welche Abstände sind im Modell stark verzerrt?|Ein Modell mit Erklärung|Papier, Planetenübersicht
+40!W|Wurzeln am Fenster|Beobachte einige Tage, wie eine geeignete Saat auf feuchtem Papier keimt. Zeichne die ersten Veränderungen, ohne etwas zu probieren.|Zwei Entwicklungsskizzen|Saat, Papier, flache Schale
+45!|Eine Erfindung und ihr Irrtum|Erkunde eine wissenschaftliche Entdeckung. Welche frühere Erklärung konnte sie verbessern?|Eine korrigierte Annahme mit Quelle|Sachbuch oder Recherchezugang
+`)
+section('Fotografie',4,'bFK',`
+5|Die kleinste Bühne|Fotografiere einen eigenen Alltagsgegenstand so nah, dass er wie eine Landschaft aussieht.|Ein ungewöhnlicher Ausschnitt|Kamera
+10|Nur eine Farbe|Finde ein Motiv mit verschiedenen Tönen derselben Farbe. Verändere den Winkel, bis sich die Töne klar unterscheiden.|Ein monochromes Foto|Kamera
+15|Das Porträt ohne Gesicht|Erzähle durch ein Stillleben von einer erfundenen Figur. Vermeide persönliche Daten im Bild.|Ein erzählendes Foto|Kamera, Gegenstände
+20o|Linien durch die Stadt|Fotografiere von einem sicheren Fußweg aus Linien an einer Fassade, die den Blick lenken. Lass Menschen, Kennzeichen und Hausnummern aus dem Bild.|Eine Aufnahme mit Fluchtpunkt|Kamera
+30!|Eine Geschichte ohne Worte|Stelle mit Papierfiguren eine Begegnung, ein Missverständnis und eine Lösung in drei Bildern dar.|Eine dreiteilige Fotoserie|Papier, Kamera
+60!W|Lichtarchiv|Fotografiere dasselbe Stillleben morgens und nachmittags. Wähle die passendere Stimmung für ein Buchcover.|Zwei Bilder und eine Wahl|Kamera
+`)
+section('Literatur',2,'bFR',`
+5|Buch auf Probe|Lies die erste Seite eines unbekannten Buches. Welches Wort gibt dir einen Hinweis auf die Stimmung?|Ein Schlüsselwort|Buch
+10K|Eine Tür später|Denk dir für eine Buchfigur einen anderen Ausgang aus, der schon bei der ersten Entscheidung beginnt.|Ein alternatives Ende|Bekannte Geschichte
+15K|Brief an eine Nebenfigur|Schreibe einer Nebenfigur über etwas, das sie im Buch übersehen hat. Der Brief bleibt bei dir.|Ein fiktiver Brief|Papier
+20N|Der unzuverlässige Erzähler|Finde eine Textstelle, an der der Erzähler möglicherweise irrt. Welche andere Deutung passt?|Eine zweite Lesart|Erzählung
+30!K|Ein Ort, zwei Stimmen|Beschreibe denselben Bahnhof aus der Sicht einer ankommenden und einer abreisenden Person.|Zwei Miniaturen|Notizbuch
+90!W|Eine Anthologie für Regentage|Wähle im Lauf einer Woche kurze Texte zum Thema Regen. Schreibe für jeden eine eigene knappe Leseempfehlung.|Eine private Lesesammlung|Bücher, Papier
+`)
+section('Programmierung',4,'iLN',`
+10|Roboterfrühstück|Entwirf auf Papier sehr genaue Anweisungen zum Decken eines Tischs. Wo müsste ein Roboter nachfragen?|Eine verbesserte Anweisung|Papier
+15|Tage in Sekunden|Schreibe eine kleine Funktion, die Tage in Sekunden umrechnet. Teste null und einen halben Tag.|Zwei geprüfte Ergebnisse|Editor
+20|Rasterkunst|Stelle ein eigenes Wappen mit Nullen und Einsen dar. Lass ein kleines Programm es als Textbild anzeigen.|Ein gedrucktes Symbol|Editor
+30!|Mini-Wörterbuch|Baue ein lokales Wörterbuch für fünf erfundene Wörter. Plane auch eine Antwort für unbekannte Wörter.|Eine getestete Suche|Editor
+45!K|Verzweigter Wald|Schreibe ein kleines Textabenteuer mit zwei Entscheidungen und verschiedenen Enden. Spiele jeden Weg einmal durch.|Ein lokales Mini-Spiel|Editor
+90!W|Digitales Herbarium|Programmiere über mehrere Sitzungen eine lokale Pflanzenliste mit Suche und Sortierung. Verwende erfundene Beispiele statt Standortdaten.|Zwei getestete Funktionen|Editor
+`)
+section('Handwerk',4,'iFK',`
+10|Papierecke|Falte aus einem quadratischen Blatt ein Lesezeichen für eine Buchecke. Probiere aus, ob es fest genug sitzt.|Ein passendes Lesezeichen|Papier, Buch
+15|Geschenkband aus Resten|Flechte drei kurze Stoffreste zu einem wiederverwendbaren Band für ein Buchgeschenk.|Ein geflochtenes Band|Stoffstreifen
+20|Ein Haus mit Licht|Baue ein kleines Papierhaus mit Fensteröffnungen aus gefalteten Streifen. Beleuchte es nur mit einer LED-Leuchte.|Ein leuchtendes Modell|Papier, Klebeband, LED
+25|Standfest|Falte einen Tischhalter für eine Postkarte. Verändere seine Grundfläche, bis die Karte stehen bleibt.|Ein funktionierender Halter|Karton, Karte
+45!|Stadt aus Verpackungen|Gestalte aus sauberen Pappverpackungen eine kleine Altstadt mit Durchgang und Platz.|Ein Modell mit Weg|Leere Schachteln, Stifte
+90!W|Ein Spiel zum Mitnehmen|Gestalte ein faltbares Spielbrett aus Stoff oder Karton. Plane eine Tasche für die Spielfiguren ein.|Ein tragbares Set|Karton, Papier, Klebeband
+`)
+section('Abenteuer',8,'oFN',`
+15|Kleine Wegvariante|Gehe am Tag auf einem vertrauten öffentlichen Weg eine andere sichere Schleife. Was hast du bisher übersehen?|Ein neuer Blick
+30!|Der schönste Sitzplatz|Teste auf einem bekannten Parkweg zwei Sitzgelegenheiten. Welche Aussicht würdest du einer Romanfigur zeigen?|Eine begründete Wahl
+60!g|Farbreise|Wählt eine Farbe und geht auf einem bekannten öffentlichen Weg auf Motivsuche. Skizziert eure schönste Entdeckung.|Eine gemeinsame Skizze|Stifte, Papier
+180!g|Bibliotheksexpedition|Plant mit Begleitung einen Ausflug zur erreichbaren Bibliothek. Prüft Öffnungszeiten und kostenfreien Zutritt vorab. Zeigt euch dort je ein unerwartetes Buch.|Zwei Fundstücke vorgestellt||Passende Öffnungszeiten und sichere Hin- und Rückfahrt
+210!g|Der Tag am Fluss|Plant bei geeignetem Wetter einen begleiteten Ausflug auf einem sicheren öffentlichen Uferweg mit Pausen. Beobachtet vom Weg aus die Strömung und skizziert eine Flussbiegung.|Eine Landschaftsskizze|Notizbuch|Erreichbarer Uferweg mit Abstand zum Wasser
+180!gW|Stadtführer für einen Samstag|Entwerft im Voraus eine kostenfreie Route zu zugänglichen Kulturorten. Prüft Erreichbarkeit, Öffnungszeiten und Pausen. Probiert sie am Wochenende mit Begleitung aus.|Eine erprobte Route|Stadtplan|Kostenlose öffentliche Ziele
+`)
+section('Brettspiele',8,'iFK',`
+10|Die kürzeste Erklärung|Erkläre ein bekanntes Brettspiel in drei Sätzen. Was müsste jemand wissen, um sofort mitzumachen?|Eine Kurzregel|Brettspiel
+15g|Stumme Runde|Spielt ein vertrautes kooperatives Spiel für eine Runde ohne Worte. Sprecht danach über hilfreiche Gesten.|Eine besprochene Runde|Kooperatives Spiel
+25|Neues Spielfeld|Entwirf für ein vorhandenes Spielbrett einen alternativen Weg, der zwei gleich lange Routen bietet.|Eine getestete Alternative|Brettspiel, Papier
+30!g|Zwei gegen die Insel|Verwandelt ein einfaches Laufspiel in ein gemeinsames Rettungsabenteuer. Legt fest, wie das ganze Team gewinnt.|Eine gemeinsame Testpartie|Laufspiel
+45!|Die Stadt der Gilden|Erfinde ein Legespiel aus selbst gezeichneten Stadtteilen. Wege sollen durchgängig verbunden sein.|Eine spielbare Regel samt Plättchen|Papier, Stifte
+90!gW|Spielewerkstatt|Entwickelt zusammen ein kleines Kartenspiel mit Fantasiefiguren. Spielt an zwei Tagen und verbessert eine missverständliche Regel.|Eine zweite Regelversion|Papier, Stifte
+`)
+section('Entspannung',0,'bFR',`
+5|Warmer Lichtfleck|Suche dir einen Platz mit angenehmem Licht und lass den Blick entspannt ruhen.|Ein Moment für dich
+10|Ferien im Kopf|Stelle dir einen Ort vor, an dem du gern eine Weile bleiben würdest. Welche Geräusche wären dort zu hören?|Eine kleine Gedankenreise
+15|Geruhsame Wiederholung|Lies eine vertraute Lieblingsszene erneut, einfach weil du sie magst.|Eine Lesepause|Buch
+20K|Zeichnen ohne Plan|Lass ohne Vorlage und ohne Bewertung ein Muster auf einem Blatt wachsen. Du kannst jederzeit aufhören.|Eine freie Zeichenpause|Papier, Stift
+30!g|Stille Gesellschaft|Verbringe mit jemandem, den du kennst, eine ruhige Zeit. Ihr könnt nebeneinander lesen oder einfach aus dem Fenster schauen.|Eine freiwillige gemeinsame Pause
+60!W|Eine Insel der Ruhe|Probiere an verschiedenen Tagen zwei Arten der Erholung aus. Behalte die angenehmere in Erinnerung, ohne sie zu bewerten.|Zwei freie Ruhezeiten
 `)
 

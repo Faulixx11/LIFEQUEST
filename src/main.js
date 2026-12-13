@@ -1,3 +1,6 @@
+import {reality,initRpg,grant,check,dailyTemplates} from './reality.js'
+import {shrines} from './field.js'
+import {symbols} from './temple.js'
 import {world,areas,rooms} from './world.js'
 import {catalog} from './items.js'
 import {categories,quests,suggest} from './quests.js'
@@ -30,23 +33,31 @@ const stages=['Inselanfang','Sommercamp','Kleines Dorf','Lebendiges Dorf','Blüh
 const spots=[[-5.7,-1.45],[-7,-9],[6,-9],[5.75,-1.7],[-12,-3],[11,-6],[-11,7],[10,7],[3.6,13]]
 const roofs=['#df5638','#40858f','#6986ae','#3c9991','#936349','#9867a9','#497bb5','#589961','#387b99']
 const cats=['Erholung','Schule','Allgemeinwissen','Kochen','Kreativität','Musik','Bewegung','Natur','Entdeckung']
-const newState=()=>({version:1,born:Date.now(),name:'Alex',island:'Sonnenbucht',style:{skin:'#edb384',hair:'#653421',shirt:'#f09a28',pants:'#42657f',shoes:'#85492b',cut:1,hat:1,bag:true,glasses:false},interests:'',goals:'',people:structuredClone(residents),buildings:defaults.map((name,i)=>({name,type:i,level:[0,3,8].includes(i)?1:0,x:spots[i][0],z:spots[i][1],rot:0,color:roofs[i],cat:cats[i]})),weather:'Sonne',season:'Sommer',time:'Tag',quality:'Auto',iso:false,volume:22,events:[],history:[],skills:{},xp:0,coins:75,wood:4,stone:2,found:[],deco:[5,28,33,51,60,67,78,129,28].map((item,i)=>({item,room:[0,0,0,1,1,2,2,3,3][i],x:[-3,2,0,-2,3,-2,2,2,-3][i],z:[-2,0,-2,-2,-3,-1,-3,-3,-1][i],rot:0})),custom:[],extra:[],fav:[],blocked:[],active:['story0'],chapter:0,log:[],receipts:{}})
+const newState=()=>({version:2,zone:'green',realm:'Aetheria',met:false,boss:false,secret:false,trophy:false,seals:[],visits:[],bestiary:[],born:Date.now(),name:'Alex',island:'Sonnenbucht',style:{skin:'#edb384',hair:'#653421',shirt:'#234956',pants:'#42657f',shoes:'#85492b',cut:0,hat:0,bag:false,glasses:false},interests:'',goals:'',people:structuredClone(residents),buildings:defaults.map((name,i)=>({name,type:i,level:[0,3,8].includes(i)?1:0,x:spots[i][0],z:spots[i][1],rot:0,color:roofs[i],cat:cats[i]})),weather:'Sonne',season:'Sommer',time:'Tag',quality:'Auto',iso:false,volume:22,events:[],history:[],skills:{},xp:0,coins:75,wood:4,stone:2,found:[],deco:[5,28,33,51,60,67,78,129,28].map((item,i)=>({item,room:[0,0,0,1,1,2,2,3,3][i],x:[-3,2,0,-2,3,-2,2,2,-3][i],z:[-2,0,-2,-2,-3,-1,-3,-3,-1][i],rot:0})),custom:[],extra:[],fav:[],blocked:[],active:['story0'],chapter:0,log:[],receipts:{}})
 const key='lifequest-v1'
 let toastTimer
 function toast(text){$('toast').textContent=text;$('toast').className='show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').className='',3000)}
 function parse(str){
  let a=JSON.parse(str,(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v)
- if(!a||a.version!==1||!Array.isArray(a.buildings)||a.buildings.length<9||!Array.isArray(a.history)||!a.style||!Array.isArray(a.people))throw Error()
+ if(!a||![1,2].includes(a.version)||!Array.isArray(a.buildings)||a.buildings.length<9||!Array.isArray(a.history)||!a.style||!Array.isArray(a.people))throw Error()
  let n=newState()
  for(let k in n)if(k in a&&(typeof a[k]!==typeof n[k]||a[k]===null||Array.isArray(n[k])!==Array.isArray(a[k])))throw Error()
  if(!a.buildings.every(o=>o&&Number.isInteger(o.type)&&o.type>=0&&o.type<9&&Number.isInteger(o.level)&&o.level>=0&&o.level<=5&&[o.x,o.z,o.rot].every(Number.isFinite)&&typeof o.name==='string')||!a.buildings[0].level||!a.people.every(p=>p&&p.style&&typeof p.name==='string')||!a.deco?.every(o=>Number.isInteger(o.item)&&catalog[o.item]&&[o.x,o.z,o.rot].every(Number.isFinite)))throw Error()
  for(let k of ['journal','projects','events','custom','history'])if(a[k]&&(!Array.isArray(a[k])||a[k].some(o=>!o||typeof o!=='object')))throw Error()
  if(a.events?.some(o=>!o.start||!o.end||!o.date||!Array.isArray(o.done)||!Array.isArray(o.people)))throw Error()
  if(a.history.some(o=>typeof o.id!=='string'||!Number.isFinite(Date.parse(o.date))))throw Error()
- return {...n,...a}
+ let next={...n,...a,version:2}
+ if(!['home','green','temple'].includes(next.zone)||next.seals.length>3||next.seals.some((v,i)=>v!==[0,2,1][i])||next.history.some(o=>typeof o.title!=='string'))throw Error()
+ if(a.rpg){
+  for(let k of ['skills','owned','routines'])if(!Array.isArray(a.rpg[k]))throw Error()
+  if(!a.rpg.materials||typeof a.rpg.materials!=='object'||!a.rpg.routines.every(o=>o&&typeof o.title==='string'&&typeof o.id==='string'))throw Error()
+ }
+ initRpg(next)
+ return next
 }
 let s=newState(),storageOK=true
-try{let raw=localStorage.getItem(key);if(raw)s=parse(raw)}catch{storageOK=false;toast('Spielstand nicht lesbar. Bitte eine Sicherung laden.')}
+try{let raw=localStorage.getItem(key);if(raw){s=parse(raw);if(JSON.parse(raw).version===1&&!localStorage.getItem(key+'-v1'))localStorage.setItem(key+'-v1',raw)}}catch{storageOK=false;toast('Spielstand nicht lesbar. Bitte eine Sicherung laden.')}
+initRpg(s)
 function save(){
  try{if(!storageOK)throw Error();localStorage.setItem(key,JSON.stringify(s));return true}
  catch{toast('Speicher nicht verfügbar oder voll. Bitte JSON exportieren.');return false}
@@ -101,13 +112,16 @@ const slots=[['map','Karte'],['quests','Quests'],['build','Bauen'],['generator',
 $('dock').innerHTML=slots.map(([k,n])=>'<button data-nav="'+k+'" class="'+(k==='generator'?'hero':'')+'">'+icon(k)+n+'</button>').join('')
 $('hud').addEventListener('click',e=>{let b=e.target.closest('[data-nav]');if(!b)return;sound();let page=b.dataset.nav;if(page==='interact')game.interact();else if(page==='photo')game.photo();else go(page,b.dataset.id)})
 function hud(){
+ document.body.classList.toggle('adventure',s.zone!=='home')
+ if(s.zone!=='home'){drawHUD();return}
+ $('realmUI').innerHTML='';$('hud').hidden=false;lastPrompt='';$('action').innerHTML=''
  const room=game?.room()??-1
  $('left').innerHTML='<button data-nav="profile" class="player" aria-label="Profil bearbeiten"><span class="portrait">'+playerPortrait()+'</span><span><b>'+esc(s.name)+'</b><span class="level">Lv. '+lvl()+' <span class="xp"><i style="width:'+(s.xp%100)+'%"></i></span></span></span></button><button class="money" data-nav="bag"><span class="coin">✦</span>'+s.coins+'</button>'
  const date=new Date(),time=date.toTimeString().slice(0,5)
  $('right').innerHTML='<button class="clock" data-nav="week">'+icon('sun')+'<span>'+date.toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'})+'</span>'+time+'</button><button class="photo" aria-label="Inselfoto" data-nav="photo">'+icon('photo')+'</button><button aria-label="Einstellungen" data-nav="settings">'+icon('setting')+'</button>'
  let q=find(s.active[0]),ev=eventsOn(s.events).find(x=>x.start<=time&&x.end>time)
  $('task').innerHTML='<button data-nav="'+(q?'detail':'story')+'" data-id="'+esc(q?.id||'')+'"><i>'+icon(q?'flag':'leaf')+'</i><span><small>'+(q?'Aktive Quest · '+q.min+' Min.':'Inselgeschichte')+'</small><strong>'+esc(q?.title||s.island)+'</strong></span></button>'+(ev?'<button data-nav="week">'+icon('week')+esc(ev.title)+' · '+esc(s.buildings[ev.home]?.name)+'</button>':'')
- $('space').innerHTML=room<0?'':'<button data-nav="rooms">'+icon('house')+rooms[room]+'</button><button data-nav="exit">Nach draußen</button>'
+ $('space').innerHTML=room<0?'<button data-nav="green">'+icon('generator')+' Greenhaven</button>':'<button data-nav="rooms">'+icon('house')+rooms[room]+'</button><button data-nav="exit">Nach draußen</button>'
  $('guide').innerHTML='<div><kbd>W A S D</kbd> Laufen</div><div><kbd>F</kbd> Aktion &nbsp; <kbd>Q E</kbd> Kamera</div>'
 }
 let lastPrompt=''
@@ -145,8 +159,9 @@ const chapters=[
 ].map(([title,intro,desc,cat],i)=>({id:'story'+i,title,intro,desc,cat,min:[2,5,10,5,3,10,5,10,1,5,3,3,5,5,5,10,5,10,5,5][i],level:1,repeat:false,building:Math.max(0,cats.indexOf(cat))}))
 function residentQuests(){return s.people.flatMap((p,i)=>p.quest?[{id:'person'+i,title:p.quest,desc:p.quest,intro:p.name+' · '+p.role,cat:s.buildings[p.home]?.cat||'Spaß',level:1,min:10,building:p.home,repeat:false}]:[])}
 function find(id){return [...chapters,...s.custom,...quests,...residentQuests()].find(q=>q.id===id)}
-const api={s,panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
-game=world($('scene'),s,{go,stage,sound,toast,hud,download,prompt,busy:()=>!!current,escape:()=>placing?cancelPlace():current?back():go('menu'),valid:ok=>{if($('place'))$('place').disabled=!ok},placed:p=>placed(p)})
+const api={s,btn,nav,row,gr,card,field,select,form,onSubmit,day,dailyTemplates:()=>dailyTemplates(s),panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
+$('hud').insertAdjacentHTML('beforeend','<section id="realmUI"></section>')
+game=world($('scene'),s,{go,stage,sound,toast,hud,download,prompt,save,overlay,page:()=>current?.[0],busy:()=>!!current,escape:()=>placing?cancelPlace():current?back():go('menu'),valid:ok=>{if($('place'))$('place').disabled=!ok},placed:p=>placed(p)})
 hud();save();let simulatedHour=new Date().getHours()
 setInterval(()=>{if(!current&&!placing){hud();let hr=new Date().getHours();if(hr!==simulatedHour){simulatedHour=hr;if(s.time==='Auto'||s.weather==='Auto'||s.season==='Auto')game.setup()}}},30000)
 requestAnimationFrame(()=>{$('load').hidden=true})
@@ -155,11 +170,17 @@ if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWo
 function go(page,arg,replace=false){
  if(current&&!replace&&current[0]!==page)stack.push(current)
  game.unpreview();handlers=[];current=[page,arg]
+ if(page==='home'||page==='green'||page==='leave'){travelZone(page==='home'?'home':'green',0,page==='leave'?-23:12);return}
+ if(page==='map'&&s.zone!=='home')page='atlas'
+ if(['build','shop','deco','building','rooms','newPlace'].includes(page)&&s.zone!=='home'){game.switchTo('home');save();hud()}
+ if(['daily','reality','gear','forge','vault','skills','pet','epic'].includes(page))return reality(page,arg,api)
+ if(['campaign','atlas','elara','portal','victory','seal','riddle','secret','shrine','adventureMenu','legend','display'].includes(page))return storyPage(page,arg)
+ if(page==='menu'&&s.zone!=='home')return storyPage('adventureMenu')
  if(['week','people','profile','settings','book'].includes(page))return life(page,api,arg)
  if(page==='exit'){close();game.enter(-1);return}
  if(page==='photo'){close();game.photo();return}
  if(page==='menu'){
-  panel('LIFEQUEST',card('<small>MEINE INSEL · STUFE '+stage()+'</small><h2>'+esc(s.island)+'</h2><p>'+stages[stage()-1]+' · '+s.xp+' XP</p>'+nav('Inselgeschichte','story',null,''),'accent')+gr(...[['profile','Profil & Outfit','profile'],['people','Bewohner','people'],['book','Erinnerungen','quests'],['skills','Fähigkeiten','star'],['projects','Projekte','flag'],['custom','Eigene Quest','leaf'],['photo','Inselfoto','photo'],['settings','Einstellungen','setting']].map(([key,title,ic])=>nav(icon(ic)+title,['skills','projects'].includes(key)?'book':key,['skills','projects'].includes(key)?key:undefined,'soft tile')))+card('<h4>So spielst du</h4><p>Gehe mit WASD, Pfeiltasten oder einem Tipp auf den Boden. Halte Umschalt zum Rennen. Ziehe die Kamera mit der Maus oder einem Finger. Nutze das Mausrad oder zwei Finger zum Zoomen.</p><p>Mit F sprichst du Figuren an, öffnest Orte oder setzt dich hin. J öffnet die Quests, M die Karte, B den Baumodus.</p><p>Benutze dein Profil, um der Insel einen Namen zu geben. Bestätige echte Abenteuer im Questbuch. Mit den Materialien baust du deine Welt aus.</p>'))
+  panel('LIFEQUEST',row(nav('Greenhaven','green',null,''),nav('Dauerquests','daily'),nav('Ausrüstung','gear'))+card('<small>MEINE INSEL · STUFE '+stage()+'</small><h2>'+esc(s.island)+'</h2><p>'+stages[stage()-1]+' · '+s.xp+' XP</p>'+nav('Inselgeschichte','story',null,''),'accent')+gr(...[['profile','Profil & Outfit','profile'],['people','Bewohner','people'],['book','Erinnerungen','quests'],['skills','Fähigkeiten','star'],['projects','Projekte','flag'],['custom','Eigene Quest','leaf'],['photo','Inselfoto','photo'],['settings','Einstellungen','setting']].map(([key,title,ic])=>nav(icon(ic)+title,['skills','projects'].includes(key)?'book':key,['skills','projects'].includes(key)?key:undefined,'soft tile')))+card('<h4>So spielst du</h4><p>Gehe mit WASD, Pfeiltasten oder einem Tipp auf den Boden. Halte Umschalt zum Rennen. Ziehe die Kamera mit der Maus oder einem Finger. Nutze das Mausrad oder zwei Finger zum Zoomen.</p><p>Mit F sprichst du Figuren an, öffnest Orte oder setzt dich hin. J öffnet die Quests, M die Karte, B den Baumodus.</p><p>Benutze dein Profil, um der Insel einen Namen zu geben. Bestätige echte Abenteuer im Questbuch. Mit den Materialien baust du deine Welt aus.</p>'))
   return
  }
  if(['quests','story','detail','custom','generator'].includes(page))return questPage(page,arg)
@@ -167,20 +188,22 @@ function go(page,arg,replace=false){
 }
 function award(q){
  if(!q||finished(q)||q.id.startsWith('story')&&q.id!=='story'+s.chapter)return false
+ let error=check(s,q);if(error){toast(error);return false}
  let amount=reward(q),prev=stage()
  s.xp+=amount;s.coins+=Math.round(amount*.8);s.wood+=2;s.stone++
  s.skills[q.cat]=(Object.hasOwn(s.skills,q.cat)?Number(s.skills[q.cat])||0:0)+amount
  s.receipts[q.id]=day()
  s.history.push({id:q.id,title:q.title,cat:q.cat,xp:amount,date:new Date().toISOString(),note:q.note||''})
+ let bonus=grant(s,q)
  s.active=s.active.filter(x=>x!==q.id)
  if(q.id==='story'+s.chapter){s.chapter++;if(chapters[s.chapter])s.active.push(chapters[s.chapter].id)}
  sound('reward');save();hud()
  if(stage()!==prev||s.history.length<=11)game.setup()
- toast('+'+amount+' XP · +'+Math.round(amount*.8)+' Münzen · +2 Holz · +1 Stein'+(stage()>prev?'   ✦   '+stages[stage()-1]:''))
+ toast('+'+amount+' XP · +'+Math.round(amount*.8)+' Gold · '+bonus+(stage()>prev?'   ✦   '+stages[stage()-1]:''))
  return true
 }
 function finished(q){let then=s.receipts[q.id];return !!then&&(!q.repeat||then===day()||q.repeat==='weekly'&&Date.parse(day())-Date.parse(then)<604800000)}
-function reward(q){return Math.min(75,25+5*(q.level||1)+Math.floor(Math.min(60,q.min)/10)*5)}
+function reward(q){if(q.points)return Math.min(100,Math.max(1,Math.round(q.points)));return Math.min(75,25+5*(q.level||1)+Math.floor(Math.min(60,q.min)/10)*5)}
 
 function toggle(list,id){let i=list.indexOf(id);if(i<0)list.push(id);else list.splice(i,1);save()}
 function qcard(q){
@@ -224,13 +247,13 @@ function questPage(page,arg){
  if(page==='generator'){
   let opts=[['','Egal']],n=[...opts,[1,'Wenig'],[2,'Mittel'],[3,'Viel']]
   const sel=(label,k,a)=>select(label,k,a,filter[k])
-  panel('Abenteuer finden','<p>Was passt jetzt zu dir?</p>'+form(gr(sel('Zeit','min',[...opts,...[5,10,15,30,45,60,120,240].map(v=>[v,'Bis '+v+' Min.'])]),sel('Energie','energy',n),sel('Stimmung','mood',[...opts,'ruhig','neugierig','aktiv','kreativ']),sel('Umgebung','place',[...opts,['in','Drinnen'],['out','Draußen']]),sel('Begleitung','social',[...opts,['solo','Allein'],['group','Gemeinsam']]),sel('Kategorie','cat',[...opts,...allCats()]),sel('Schwierigkeit','level',[...opts,[1,'Leicht'],[2,'Bis mittel'],[3,'Alle']]),sel('Budget','budget',[['free','Kostenlos'],['paid','Auch mit Kosten']]),sel('Bereich','kind',[...opts,'Lernen','Freizeit']),sel('Erfahrung','novelty',[...opts,['new','Neu'],['known','Bekannt']]))+field('Interessen','interests',filter.interests??s.interests),'Abenteuer vorschlagen')+'<div id="results"></div>')
+  panel('Abenteuer finden','<p>Was passt jetzt zu dir?</p>'+form(sel('Abenteuermodus','mode',[...opts,['quick','Kurz · 5–15 Min.'],['short','Kleine Tour · 15–30 Min.'],['standard','Auszeit · 30–60 Min.'],['great','Große Tour · 1–3 Std.'],['day','Tagesausflug'],['weekend','Wochenende'],['cozy','Erholung'],['discovery','Entdeckung'],['creative','Kreativität'],['knowledge','Wissen']])+gr(sel('Zeit','min',[...opts,...[5,10,15,30,45,60,120,240].map(v=>[v,'Bis '+v+' Min.'])]),sel('Energie','energy',n),sel('Stimmung','mood',[...opts,'ruhig','neugierig','aktiv','kreativ']),sel('Umgebung','place',[...opts,['in','Drinnen'],['out','Draußen']]),sel('Begleitung','social',[...opts,['solo','Allein'],['group','Gemeinsam']]),sel('Kategorie','cat',[...opts,...allCats()]),sel('Schwierigkeit','level',[...opts,[1,'Leicht'],[2,'Bis mittel'],[3,'Alle']]),sel('Budget','budget',[['free','Kostenlos'],['paid','Auch mit Kosten']]),sel('Bereich','kind',[...opts,'Lernen','Freizeit']),sel('Erfahrung','novelty',[...opts,['new','Neu'],['known','Bekannt']]))+field('Interessen','interests',filter.interests??s.interests)+field('Materialien zur Hand','materials',filter.materials)+field('Ausschließen · Stichwörter mit Komma','avoid',filter.avoid),'Abenteuer vorschlagen')+'<div id="results"></div>')
   const show=()=>{let list=suggest([...quests,...s.custom].filter(q=>!finished(q)),{...filter,goals:s.goals},s.history,s.fav,s.blocked);$('results').innerHTML=list.length?list.map(qcard).join(''):card('Keine passenden Abenteuer. Versuche es mit weniger Filtern.');$('results').scrollIntoView({block:'start',behavior:'smooth'})}
   onSubmit(f=>{filter=f;show()});return
  }
  let tab=arg||'aktiv'
  let tabs=[['aktiv','Meine'],['alle','Entdecken'],['eigen','Eigene'],['story','Story'],['fav','Favoriten'],['challenge','Challenges'],['blocked','Ausgeblendet']]
- panel('Questbuch','<div class="tabs">'+tabs.map(([k,l])=>nav(l,k==='story'?'story':'quests',k,k===tab?'on':'')).join('')+'</div>'+row(nav('+ Eigene Quest','custom',null,''),nav('Verlauf','book','stats'))+'<div id="filters"></div><div id="results"></div>')
+ panel('Questbuch','<div class="tabs">'+tabs.map(([k,l])=>nav(l,k==='story'?'story':'quests',k,k===tab?'on':'')).join('')+'</div>'+row(nav('Dauerquests','daily',null,''),nav('Epic','epic'),nav('+ Eigene Quest','custom',null,''),nav('Verlauf','book','stats'))+'<div id="filters"></div><div id="results"></div>')
  if(tab==='aktiv'){
   $('results').innerHTML=(s.active.map(id=>qcard(find(id))).join('')||'<p>Nimm ein Abenteuer an, wenn du Lust hast.</p>')+'<h3>Ideen für heute</h3>'+suggest(quests.filter(q=>!finished(q)&&!s.active.includes(q.id)),{min:30,budget:'free',interests:s.interests,goals:s.goals},s.history,s.fav,s.blocked).slice(0,3).map(qcard).join('');return
  }
@@ -303,7 +326,7 @@ function islandPage(page,arg){
   onSubmit(f=>{if(!f.name.trim())return;let type=+f.type;s.buildings.push({name:f.name,type,cat:f.cat,color:roofs[type],rot:0,x:0,z:9,level:0});save();go('building',s.buildings.length-1,true)});return
  }
  if(page==='rooms'){
-  panel(s.buildings[0].name,'<p>Wähle einen Raum. Mit jeder Hausstufe wird mehr Platz frei.</p>'+gr(...rooms.map((name,j)=>btn(icon('house')+name,()=>{close();game.enter(j)},'soft tile')))+row(nav('Möbel platzieren','shop',0,''),nav('Inventar','bag'),game.room()>=0?nav('Nach draußen','exit'):'')+card('Für deine ersten neun Abenteuer erscheinen kleine Bilder an der Wand.'));return
+  panel(s.buildings[0].name,(s.boss?nav('Trophäe von Elyr','display'):'')+'<p>Wähle einen Raum. Mit jeder Hausstufe wird mehr Platz frei.</p>'+gr(...rooms.map((name,j)=>btn(icon('house')+name,()=>{close();game.enter(j)},'soft tile')))+row(nav('Möbel platzieren','shop',0,''),nav('Inventar','bag'),game.room()>=0?nav('Nach draußen','exit'):'')+card('Für deine ersten neun Abenteuer erscheinen kleine Bilder an der Wand.'));return
  }
  if(page==='shop'){
   let j=i%8,variant=catalog[j].name.split(' · ')[1]
@@ -338,4 +361,58 @@ function islandPage(page,arg){
   panel('Dein Garten',card('Hier wachsen Pflanzen mit der Zeit und deinen Erlebnissen. Sie verwelken nie.')+row(nav('Blumen & Bäume','shop',3),nav('Ideen finden','generator'))+quests.filter(q=>q.cat==='Natur').slice(0,3).map(qcard).join(''));return
  }
  close()
+}
+function travelZone(zone,x,z){close();game.switchTo(zone,x,z);save();hud()}
+function drawHUD(){
+ for(let k of ['left','right','space','task','action','guide','dock'])$(k).innerHTML=''
+ const r=s.rpg
+ const link=(page,k,label)=>'<button data-nav="'+page+'">'+icon(k)+label+'</button>'
+ $('realmUI').innerHTML=`<div id="vitals"><button data-nav="profile"><b>${lvl()}</b><span>${esc(s.name)}<small>${r.class} · ${s.xp} XP</small></span></button><div id="health"></div><div id="energy"></div></div>
+ <button id="objective" data-nav="campaign"></button><button id="radar" data-nav="atlas"><canvas id="mini" width="270" height="270"></canvas><span>${s.zone==='temple'?'Waldtempel':'Greenhaven'}</span></button>
+ <div id="foe"></div><div id="quick">${link('reality','leaf','Mein Leben')}${link('quests','quests','Quests')}${link('gear','bag','Ausrüstung')}${link('menu','menu','Menü')}</div>
+ <div id="powers">${['star','sun','leaf','generator','flag'].map((ic,i)=>'<button data-cast="'+i+'" title="'+['Sternenfunke','Frostnova','Lichtkreis','Ausweichen','Springen'][i]+'">'+icon(ic)+'<small>'+[1,2,3,4,'↑'][i]+'</small><em></em></button>').join('')}</div>
+ <div id="near"></div><div id="marker">◇</div>`
+ $('realmUI').onclick=e=>{let b=e.target.closest('[data-cast]');if(b)game.cast(+b.dataset.cast)}
+}
+function overlay({state:v,player:p,yaw,near,dungeon,spots,creatures,objective:o,aim}){
+ if(!$('health'))return
+ $('health').style.width=100*v.hp/v.maxHp+'%';$('energy').style.width=100*v.stamina/v.maxStamina+'%'
+ let d=Math.round(Math.hypot(p.x-o[1],p.z-o[2]))
+ $('objective').innerHTML='<small>✦ &nbsp; '+esc(s.realm)+' &nbsp; / &nbsp; Akt '+(s.boss?'II':'I')+'</small>'+o[0]+' · '+(!s.rpg.key&&s.met&&!dungeon&&o[1]===0?Math.min(s.rpg.experiences,5)+' Erlebnisse':d+' m')
+ $('marker').hidden=!aim||aim.z>1||d<3
+ if(aim){$('marker').style.left=(aim.x+1)*50+'%';$('marker').style.top=(1-aim.y)*50+'%'}
+ if($('near').dataset.label!==(near?.label||'')){$('near').dataset.label=near?.label||'';$('near').innerHTML=near?'<button data-nav="interact"><kbd>F</kbd>'+esc(near.label)+'</button>':''}
+ const f=v.target
+ $('foe').innerHTML=f?'<b>'+esc(f.name)+'</b><progress max="'+f.maxHp+'" value="'+f.hp+'"></progress>'+esc(f.warning||''):''
+ $('realmUI').style.boxShadow=v.hurt>0?'inset 0 0 85px #ff432885':''
+ for(let [i,e] of [...document.querySelectorAll('#powers em')].entries())e.textContent=v.cooldowns[i]>.4?Math.ceil(v.cooldowns[i]):''
+ let c=$('mini').getContext('2d');c.save();c.fillStyle=dungeon?'#242437':'#334f43';c.fillRect(0,0,270,270)
+ c.translate(135,135);c.rotate(yaw);let sc=dungeon?6:4;c.scale(sc,sc);c.translate(-p.x,-p.z)
+ c.fillStyle=dungeon?'#595575':'#417e85';c.fillRect(-60,-7,120,4)
+ c.fillStyle='#95896b';c.fillRect(-1.3,-29,2.6,70);c.fillRect(-42,9,84,2)
+ function dot(x,z,col,r){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,7);c.fill()}
+ for(let a of spots)dot(a.x,a.z,'#ffe39a',1)
+ for(let m of creatures)if(m?.parent)dot(m.position.x,m.position.z,'#ff815e',1)
+ dot(o[1],o[2],'#ffba30',1.45);c.restore();c.fillStyle='white';c.beginPath();c.moveTo(135,117);c.lineTo(146,149);c.lineTo(135,144);c.lineTo(124,149);c.fill()
+}
+function storyPage(page,i){
+ let r=s.rpg
+ let chain=card('<h4>Schlüssel zum Waldtempel</h4><p>'+(r.key?'✓ Der Weg steht dir dauerhaft offen.':'Erlebe drei echte Aktivitäten, darunter eine kreative, oder fünf frei gewählte. Auch Erholung zählt.')+'</p><b>'+r.experiences+' Erlebnisse · '+r.essence+' Essenz · '+r.treasure+' Schatzpunkte</b>'+row(nav('Dauerquests','daily',null,''),nav('Challenges','epic'),nav('Schatzkammer','vault')),'accent')
+ if(page==='adventureMenu')return panel('LIFEQUEST · ASCENSION',gr(...[['campaign','Kampagne'],['atlas','Weltkarte'],['profile','Charakter'],['reality','Mein Leben'],['daily','Dauerquests'],['epic','Challenges'],['generator','Abenteuer finden'],['gear','Ausrüstung'],['skills','Talente'],['forge','Schmiede'],['vault','Schatzkammer'],['pet','Begleiter'],['home','Heimatreich'],['week','Wochenplan'],['book','Erinnerungen'],['legend','Sammlung'],['photo','Foto'],['settings','Einstellungen']].map(([p,n])=>nav(n,p)))+card('WASD · Laufen, Umschalt · Sprint, F · Aktion, Leertaste · Springen. Ziehen oder Q/E dreht die Kamera. Klicke oder halte 1 für Sternenfunken. 2 friert ein, 3 heilt, 4 weicht aus. M öffnet die Karte, L die Dauerquests. Menüs pausieren das Gefecht.'))
+ if(page==='elara')return panel('Elara · Wegweiserin',card('<h3>„Du kommst aus der Welt hinter dem Riss?“</h3><p>Als der Himmel zerbrach, verstummte Elyr. Jetzt bewacht er den Tempel sogar vor uns. Dieses Buch bindet die Essenz deiner Erlebnisse. Ein Bild, eine Entdeckung oder ein freier Nachmittag können sein Siegel lösen.</p>')+btn(s.met?'Questbuch öffnen':'Questbuch annehmen',()=>{s.met=true;save();go('reality')}))
+ if(page==='campaign'||page==='portal')return panel(s.boss?'II · Das Echo':'I · Der Riss',card(s.boss?'Elyr hat dir sein Licht anvertraut. Reise in dein Heimatreich und zeige seine Krone in deinem Wohnzimmer.':s.zone==='temple'?'Suche drei Siegel. Das Blatt erwacht vor dem Mond. Der Stern leuchtet zuletzt. Jenseits des Tores wartet Elyr.':'Sprich mit Elara auf dem Weg, folge der Straße nach Norden über die Brücke und suche den leuchtenden Torbogen.')+(page==='portal'&&r.key?btn('Waldtempel betreten',()=>travelZone('temple',0,15),'full sun'):'')+chain+row(nav('Weltkarte','atlas'),nav('Echte Abenteuer','reality'),nav('Schmiede','forge'),nav('Heimatreich','home'),s.boss?nav('Trophäe','display'):''))
+ if(page==='atlas'){
+  const fast=(label,x,z)=>btn(label,()=>{if(s.zone!=='green')travelZone('green',x,z);else{close();game.warp(x,z)}})
+  return panel(s.realm,card('<h3>Greenhaven</h3><p>Norden · Waldtempel<br>Fluss · Drei Brücken<br>Süden · Elara und Gasthof</p><small>Goldene Punkte markieren Orte, rote Punkte zeigen Geister.</small>'+row(fast('Gasthof',0,12),fast('Waldtor',0,-24),nav('Heimatreich','home')))+card('<h4>Schreine · '+s.visits.length+'/3</h4>'+shrines.map(([x,z,n],j)=>row(s.visits.includes(j)?fast(n,x,z+2):btn('Markieren · '+n,()=>{s.waypoint=j;save();close()},'soft'))).join(''))+row(nav('Kampagne','campaign'),nav('Sammlung','legend'),s.zone==='temple'?nav('Tempel verlassen','leave'):''))
+ }
+ if(page==='shrine'){if(!s.visits.includes(i)){s.visits.push(i);s.xp+=10;r.essence+=3;save();sparkles()}return panel(shrines[i][2],card('Dieser Schrein ist jetzt ein Schnellreisepunkt. Die erste Entdeckung schenkt dir 10 XP und 3 Essenz.')+nav('Karte','atlas'))}
+ if(page==='seal'){
+  if(s.seals.includes(i)){toast('Dieses Siegel leuchtet bereits.');return close()}
+  return panel('Siegel des Waldes',card('Zuerst regt sich ein Blatt. Danach steigt der Mond auf. Zuletzt blitzt der erste Stern. Eins nach dem anderen antworten die Steine.')+btn(symbols[i]+' erwecken',()=>{if([0,2,1][s.seals.length]===i){s.seals.push(i);save();sparkles();toast('Siegel '+s.seals.length+' / 3')}else toast('Noch nicht. Suche das nächste Symbol.');close()}))
+ }
+ if(page==='riddle')return panel('Torinschrift',card('Blatt vor Mond, Mond vor Stern. Berühre die drei Steine der Halle. '+s.seals.length+' / 3'))
+ if(page==='secret'){if(!s.secret){s.secret=true;r.treasure+=10;r.materials.crystal+=3;save();sparkles()}return panel('Geheimes Archiv',card('Du findest drei Kristalle und 10 Schatzpunkte.')+nav('Schatzkammer','vault'))}
+ if(page==='victory')return panel('Elyr ist frei',card('<h2>Die Krone des Waldes</h2><p>Unter dem Wurzelgeflecht leuchtet eine zweite Karte. Ihr Umriss zeigt dein Zuhause. Der Wald hat die Erinnerung an deine Welt bewahrt.</p><b>Legendäre Ausrüstung · +50 XP · +12 Essenz · +20 Schatzpunkte</b>','accent')+row(nav('Ausrüsten','gear'),nav('Trophäe aufstellen','display'),nav('Heimreise','home')))
+ if(page==='display'&&s.boss)return panel('Elyrs Krone',btn(s.trophy?'Im Wohnzimmer ansehen':'Im Wohnzimmer aufstellen',()=>{s.trophy=true;travelZone('home');game.enter(0)}))
+ return panel('Sammlung',chain+card('<p>Geister · '+s.bestiary.length+' / 3<br>Schreine · '+s.visits.length+' / 3<br>Waldtempel · '+(s.boss?'Geheilt':'Verschlossenes Herz')+'</p>')+row(nav('Schatzkammer','vault'),nav('Erinnerungen','book'),s.boss?nav('Krone','display'):''))
 }

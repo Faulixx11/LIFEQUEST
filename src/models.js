@@ -604,6 +604,7 @@ export function person(style={}) {
     bake(leg); bake(arm);
   }
   bake(eyes); bake(head); bake(body);
+  Object.assign(root.userData,{body,head,legs,arms})
   root.userData.animate=(t=0,speed=0,sitting=false,wave=false)=>{
     const v=sitting?0:Math.min(1,Math.max(0,speed));
     const step=Math.sin(t*10.86), breath=Math.sin(t*2.824);

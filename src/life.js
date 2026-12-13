@@ -186,9 +186,9 @@ export function life(page, api, arg) {
       ${input('Meine Interessen','interests',s.interests,'maxlength="240" placeholder="z. B. Zeichnen, Natur, Musik"')}
       ${area('Meine Ziele','goals',s.goals)}
       <details><summary>Mehr über mich</summary><div class="lqStack">${Object.entries(extras).map(([k,label])=>input(label,k,s[k],'maxlength="200"')).join('')}</div></details>
-      ${sub('Profil speichern',api.close)}</form>
+      ${input('Name der Welt','realm',s.realm)}${sub('Profil speichern',api.close)}</form>
       <div class="lqButtons">${button('Projekte',()=>go('book','projects'))}${button('Wochenplan',()=>go('week'))}${button('Eigene Quest',()=>go('custom'))}</div>`, f=>{
-        s.name=text(f,'name')||s.name
+        s.name=text(f,'name')||s.name;s.realm=text(f,'realm')||s.realm
         s.island=text(f,'island')||s.island
         for(const k of ['interests','goals',...Object.keys(extras)]) s[k]=text(f,k)
         s.style={...s.style,...readStyle(f)}
@@ -256,12 +256,13 @@ export function life(page, api, arg) {
         <div class="grid">${cats(e.cat)}${homes(e.home??0)}</div>
         ${input('Farbe','color',e.color??'#338876','type="color"')}
         <details><summary>Figuren zuordnen</summary>${s.people.map((p,j)=>check(p.name,'p'+j,e.people?.includes(j))).join('')}</details>
-        ${area('Beschreibung','note',e.note)}
+        ${choose('Dauerquest verknüpfen','routine',e.routine,[['','Keine'],...api.dailyTemplates().map(q=>[q.id,q.title])])}
+          ${area('Beschreibung','note',e.note)}
         ${old?.repeat==='weekly'?'<small>Änderungen und Löschen gelten für die ganze Serie. Verdiente XP bleiben erhalten.</small>':''}
         ${sub('Termin speichern',back)}${old?del('Termin löschen',s.events,i,back):''}</form>`, f=>{
           const entry={id:old?.id??uid(),done:old?.done??[],home:+text(f,'home'),
             people:s.people.map((_,j)=>j).filter(j=>f.elements.namedItem('p'+j).checked)}
-          for(const k of ['title','date','start','end','repeat','cat','note','color']) entry[k]=text(f,k)
+          for(const k of ['title','date','start','end','repeat','cat','note','color','routine']) entry[k]=text(f,k)
           if(!entry.title) return error(f,'Wie heißt der Termin?')
           if(entry.start>=entry.end) return error(f,'Wähle ein Ende nach dem Beginn am selben Tag.')
           entry.day=asDay(entry.date).getDay()
@@ -316,7 +317,8 @@ export function life(page, api, arg) {
         const id='event-'+e.id+'-'+date
         if(e.done?.includes(date)) return
         ;(e.done??=[]).push(date)
-        const ok=api.award({id,title:e.title,cat:e.cat,min:toMin(e.end)-toMin(e.start),level:1})
+        const linked=api.dailyTemplates().find(q=>q.id===e.routine)
+        const ok=api.award(linked||{id,title:e.title,cat:e.cat,min:toMin(e.end)-toMin(e.start),level:1})
         if(!ok && !s.history.some(h=>h.id===id)) e.done.pop()
         api.save()
         back()
