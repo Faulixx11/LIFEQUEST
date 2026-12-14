@@ -254,7 +254,7 @@ function go(page,arg,replace=false){
  if(page==='legend')page='fauna'
  if(continentPage(page,arg,api)||trialPage(page,arg,api))return
  if(bookPage(page,arg,api)||grandPage(page,arg,api)||faunaPage(page,arg,api)||economyPage(page,arg,api))return
- if(page==='map')page='atlas'
+ if(page==='map')return go('continent',arg,true)
  if(journeyPage(page,arg,api,travelZone))return
  if(page==='guilds')return guildPage(api,quests,finished)
  if(['daily','reality','gear','forge','vault','skills','pet','epic'].includes(page))return reality(page,arg,api)
@@ -404,7 +404,7 @@ function storyPage(page,i){
   const seen=biomes.filter(({id})=>w.visited.includes(id))
   const steps=[['Mondkraut',32,10,w.collected.includes('herb')],['Verborgene Truhe',52,17,w.collected.includes('chest')],['Sylvar',72,10,w.fragment],['Kristalltor',95,10,w.open],['Waldtempel am Kristallpfad',118,10,s.boss]]
   return panel('Der Ostweg',card('<small>'+esc(here)+' · X '+Math.round(pos.x)+' · Z '+Math.round(pos.z)+'</small><h3>Von Greenhaven ins Kristalltal</h3>Folge vom Gasthof aus der Straße nach Osten. X steigt nach Osten, Z nach Süden. Nähere dich einem Ort und drücke F.'+steps.map(([name,x,z,done])=>'<p>'+(done?'✓ ':'◇ ')+name+' · '+x+' / '+z+'</p>').join(''),'accent')+
-    card('<h3>Kristalltor</h3>'+(w.open?'Geöffnet':missing.length?'Noch erforderlich · '+missing.join(' und '):'Bereit zum Öffnen')+row(nav('Abenteuerpfad','grand'),nav('Aktivität','daily')))+
+    chain+card('<h3>Kristalltor</h3>'+(w.open?'Geöffnet':missing.length?'Noch erforderlich · '+missing.join(' und '):'Bereit zum Öffnen')+row(nav('Abenteuerpfad','grand'),nav('Aktivität','daily')))+
     card('<h3>Erkundete Landschaften · '+seen.length+' / '+biomes.length+'</h3>'+seen.map(b=>b.name).join(' · '))+nav('Karte','atlas'))
  }
  if(page==='atlas'){

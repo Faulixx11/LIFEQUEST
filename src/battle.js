@@ -1124,7 +1124,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   }
   function status(){
     const e=nearest()
-    return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
+    return {engaged:enemies.some(enemy=>enemy.active),hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
       guide:guide?{id:guide.target.id,kind:guide.actor?'creature':guide.target.kind,text:guideText(player,guide.target,hero.rotation.y)}:null,
       target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),activity:e.active?null:e.activity,
         warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/researchWindow(e.type,e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}

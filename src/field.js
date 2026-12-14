@@ -1,9 +1,10 @@
+import {roadDistance} from './world-atlas.js'
 import * as T from 'three'
 import {green} from './green.js'
 import {chapters,chapterAt,completeChapter,canEnter,available,initJourney} from './journey.js'
 import {chapterWorldPoint,chapterHubAt,chapterHubs} from './world-hubs.js'
-import {trials,initTrials,lock,finishTrial} from './trials.js'
-import {navigation} from './continent-map.js'
+import {trials,initTrials,roadBonus,lock,finishTrial} from './trials.js'
+import {navigation,reached} from './continent-map.js'
 import {temple,symbols} from './temple.js'
 import {battle,faunaPet,travelBoost} from './battle.js'
 import {biomeAt,gateNeeds} from './wilds.js'
@@ -30,7 +31,7 @@ export function field(r,canvas,s,api){
  if(!s.journey?.eldoria)initJourney(s)
  if(!s.trials)initTrials(s)
  s.hubs??=[]
- let trial=null,district=null
+ let trial=null,district=null,engaged=false
  const residents=new Map(chapterHubs.map(h=>{
   const c=chapterAt(h.id)
   const [a,b]=h.id==='coast'?['crab','ray']:h.id==='peak'?['drake','owl']:['owl','golem']
@@ -92,7 +93,7 @@ export function field(r,canvas,s,api){
     toast('Truhe · +12 Gold · +5 Schatzpunkte · +1 '+gather(s,'crystal'))
    }else toast('+1 '+gather(s,loot))
   }
-  sound('reward');save()
+  sound('reward');save();api.hud?.()
  }
  function block(x,z,w,d=w){walls.push({x,z,w,d})}
  function valid(x,z){
@@ -115,6 +116,8 @@ export function field(r,canvas,s,api){
    s.hubs.push(hub.id);toast('Entdeckt · '+hub.name);save()
   }
   if(trial&&dist(player,trial.t)>28)endTrial()
+  const arrived=reached(s,player)
+  if(arrived){s.destination=null;toast('Ziel erreicht · '+arrived);save()}
  }
  function warp(x,z){
   const safe=map.safeSpawn?.(x,z)
@@ -149,7 +152,12 @@ export function field(r,canvas,s,api){
  }
  function spot(x,z,label,page,arg,rad=2.65){spots.push({x,z,label,page,arg,rad})}
  function objective(){
-  if(dungeon)return cleared?['Zum Ausgang',0,16]:solved.length===3?['Befreie '+(chapter?.boss??'Elyr'),0,-16]:['Erwecke die Siegel',0,9]
+  if(dungeon){
+   if(cleared)return ['Zum Ausgang',0,16]
+   if(solved.length<3)return ['Erwecke die Siegel · '+solved.length+'/3',0,6]
+   if(chapter?.id==='peak'&&player.z>-9)return player.z>-2.6?['Zur Westbrücke',0,-3.6]:['Über die Westbrücke',-4.4,player.x> -3?-3.6:-10]
+   return ['Befreie '+(chapter?.boss??'Elyr'),0,-16]
+  }
   if(trial)return [trial.t.title+' · '+trial.roots.size+' übrig',trial.t.x,trial.t.z]
   const route=navigation(s,player,valid)
   if(route)return route
@@ -157,6 +165,8 @@ export function field(r,canvas,s,api){
   if(s.boss&&s.wilds.open){
    const next=chapters.find(c=>!s.journey[c.id].won)
    if(next){
+    const road=navigation(s,player,valid,next.id)
+    if(road&&district!==next.id)return road
     const j=s.journey[next.id]
     const [x,z,title]=!j.met?[-2,7,'Sprich mit '+next.npc]:canEnter(s,next)?[0,-18,next.hall]:
       next.landmarks.find((_,i)=>!j.sites.includes(i))
@@ -164,7 +174,7 @@ export function field(r,canvas,s,api){
     return [title,p.x,p.z]
    }
    const t=trials.find(v=>!s.trials.won.includes(v.id))
-   return t?[t.title,t.x,t.z]:['Erkunde die Welt · M',0,12]
+   return t?navigation(s,player,valid,t.id)??[t.title,t.x,t.z]:['Erkunde die Welt · M',0,12]
   }
   if(s.waypoint!=null&&!s.visits.includes(s.waypoint)){
    let [x,z,n]=shrines[s.waypoint];return [n,x,z]
@@ -182,6 +192,7 @@ export function field(r,canvas,s,api){
  }
  function win(type,x,z,root){
   if(trial?.roots.delete(root)){
+   sound('reward')
    if(trial.roots.size){toast('Ein Licht fehlt noch.');return}
    const {t}=trial;trial=null
    finishTrial(s,t);save();api.hud?.();go('trials',t.id);return
@@ -191,7 +202,7 @@ export function field(r,canvas,s,api){
    if(!s.bestiary.includes(type))s.bestiary.push(type)
    s.xp+=25;s.rpg.essence+=4
    toast('Sylvar ist frei · +25 XP · +4 Essenz · '+fragment(s))
-   checkForestKey(s);save();return
+   checkForestKey(s);save();api.hud?.();return
   }
   if(type==='boss'){
    cleared=true
@@ -294,6 +305,13 @@ export function field(r,canvas,s,api){
    }
    for(const t of trials){
     const {x,z,tint}=t,y=height(x,z)
+    // A ceremonial circle at a road junction, with the road openings clear.
+    for(let n=0;n<12;n++){
+     if(n%3===0)continue
+     const a=n*PI/6,u=x+4.1*cos(a),v=z+4.1*sin(a),base=height(u,v)
+     part(scene,new T.BoxGeometry(1.38,.22,.71),0x6a5873,u,base+.04,v).rotation.y=PI/2-a
+     gem(scene,tint,u,base+.43,v,.115,.25)
+    }
     const circle=ring(scene,tint,x,y+.09,z,2.1,.07)
     circle.rotation.x=PI/2
     for(const k of [-1,1]){
@@ -301,7 +319,11 @@ export function field(r,canvas,s,api){
      rod(scene,0xfbc875,x+k*1.9,y+2,z,.36,.15)
     }
     marker(x,y+3.1,z,tint,.58)
-    fx.push(()=>{circle.visible=!trial||trial.t!==t;circle.scale.setScalar(s.trials.won.includes(t.id)?1.33:1)})
+    fx.push(tm=>{
+     circle.visible=!trial||trial.t!==t
+     circle.scale.setScalar(s.trials.won.includes(t.id)?1.33:1)
+     circle.position.y=y+.16+.09*sin(tm*1.6)
+    })
     spot(x,z,t.title,'trials',t.id,4.5)
    }
    spot(5,10,'Abenteuerbuch','book',null,3.1)
@@ -418,7 +440,8 @@ export function field(r,canvas,s,api){
    yaw+=(pressed('KeyQ')-pressed('KeyE'))*dt*2.15
    let dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+joy[0],dz=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')+joy[1]
    let x=dx*cos(yaw)+dz*sin(yaw),z=dz*cos(yaw)-dx*sin(yaw),n=hypot(x,z)
-   let speed=(pressed('ShiftLeft','ShiftRight')?7:4.7)*travelBoost(s,'run')
+   const wind=!dungeon&&!trial&&!engaged&&s.trials.won.length&&roadDistance(player.x,player.z)<2.7?roadBonus(s):1
+   let speed=wind*(pressed('ShiftLeft','ShiftRight')?7:4.7)*travelBoost(s,'run')
    const px=player.x,pz=player.z
    if(n>.07){
     const a=Math.atan2(x,z)-anchor.rotation.y;anchor.rotation.y+=Math.atan2(sin(a),cos(a))*(1-Math.exp(-dt*19))
@@ -437,13 +460,14 @@ export function field(r,canvas,s,api){
    if(biome){
     s.wilds.currentName=biome.name
     if(!s.wilds.visited.includes(biome.id)){
-     s.wilds.visited.push(biome.id);toast('Entdeckt · '+biome.name);save()
+     s.wilds.visited.push(biome.id);if(!chapterHubAt(player.x,player.z))toast('Entdeckt · '+biome.name);save()
     }
    }
    map.update(time,dt,player)
    for(let f of fx)f(time)
   }
   let state=combat.status()
+  engaged=state.engaged
   anchor.position.copy(player)
   elapsed+=dt
   hero.userData.run(elapsed,busy?0:walk,jump,state.casting>0,state.dodging>0)

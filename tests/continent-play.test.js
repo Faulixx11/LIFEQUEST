@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test,{afterEach} from 'node:test'
 import assert from 'node:assert/strict'
 import {field,checkForestKey} from '../src/field.js'
 import {initRpg,grant} from '../src/reality.js'
@@ -8,9 +8,16 @@ import {initWilds,chapterHubs,biomes} from '../src/wilds.js'
 import {initJourney,chapters,journeyPage,completeChapter,canEnter} from '../src/journey.js'
 import {normalizeContinent,currentPlace} from '../src/continent.js'
 import {navigation} from '../src/continent-map.js'
-import {initTrials,trials,takeCache,lock} from '../src/trials.js'
+import {initTrials,trials,takeCache,lock,roadBonus} from '../src/trials.js'
 
 const noop=()=>{}
+const savedGlobals=new Map(['document','innerWidth','innerHeight','devicePixelRatio'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]))
+afterEach(()=>{
+ for(const [k,d] of savedGlobals){
+  if(d)Object.defineProperty(globalThis,k,d)
+  else delete globalThis[k]
+ }
+})
 function state(){
  const s={style:{skin:'#edb384',hair:'#653421',shirt:'#234956',pants:'#42657f',shoes:'#85492b',cut:0,hat:0},
   zone:'green',quality:'Low',history:[],seals:[],visits:[],xp:0,coins:0,met:true,weather:'Sonne',version:5}
@@ -58,29 +65,36 @@ test('real-life breaks and cooking grant supplies. Forest key also obtainable wi
  assert.equal(checkForestKey(alt),true)
  assert.equal(alt.rpg.experiences,0)
 })
-test('walk from Greenhaven to Nami in a single scene, then discover and enter all three districts',()=>{
+test('walk Greenhaven → coast → peak → Eldoria without exterior changes, visit NPCs and cross portals',()=>{
  const s=state()
  s.boss=s.wilds.open=s.wilds.fragment=s.rpg.key=true
  s.rpg.armorBonus=45
  const {f,scenes,opened}=game(s)
  assert.equal(f.start('coast'),false)
- s.destination='coast'
- f.key({code:'ShiftLeft'})
  const p=f.position()
- for(let n=0;n<1500&&Math.hypot(p.x-384,p.z-10)>1;n++){
-  const route=navigation(s,p,f.valid)
-  assert.ok(route,'No route '+p.toArray())
-  const dx=route[1]-p.x,dz=route[2]-p.z,d=Math.hypot(dx,dz)
-  f.joy(dx/d,dz/d);f.tick(.055)
+ function walk(h){
+  const before=scenes.size
+  s.destination=h.id
+  f.key({code:'ShiftLeft'})
+  for(let n=0;n<3600&&s.destination;n++){
+   const route=navigation(s,p,f.valid)
+   assert.ok(route,'No route '+h.id+' '+p.toArray())
+   const dx=route[1]-p.x,dz=route[2]-p.z,d=Math.hypot(dx,dz)
+   f.joy(dx/d,dz/d);f.tick(.055)
+  }
+  f.joy(0,0)
+  assert.ok(Math.hypot(p.x-h.x,p.z-h.z)<1,p.toArray().join(','))
+  assert.equal(s.destination,null)
+  assert.equal(currentPlace(s),h.id)
+  assert.ok(s.hubs.includes(h.id))
+  assert.equal(scenes.size,before+1)
  }
- f.joy(0,0)
- assert.ok(Math.hypot(p.x-384,p.z-10)<1,p.toArray().join(','))
- assert.deepEqual(s.hubs,['coast']);assert.equal(scenes.size,1)
  assert.equal(f.start('storm'),false)
  const callbacks={}
  const api={s,nav:noop,row:noop,panel:noop,toast:noop,save:noop,card:noop,close:noop,btn:(label,fn)=>{callbacks[label]=fn;return ''}}
  const action=()=>{f.interact();const [page,arg]=opened.pop();assert.ok(journeyPage(page,arg,api,f.start),page);return page}
  for(const h of chapterHubs){
+  walk(h)
   const c=chapters.find(v=>v.id===h.id),j=s.journey[h.id]
   f.warp(h.x,h.z+7)
   assert.equal(currentPlace(s),h.id)
@@ -103,6 +117,12 @@ test('walk from Greenhaven to Nami in a single scene, then discover and enter al
   assert.deepEqual(s.campPosition,{x:h.x,z:h.z-15})
  }
  assert.ok(s.rpg.owned.includes('mirrorcompass'))
+ assert.deepEqual(s.hubs,['coast','peak','eldoria'])
+ const saved=JSON.parse(JSON.stringify(s))
+ normalizeContinent(saved)
+ const restored=game(saved)
+ assert.deepEqual(restored.f.position().toArray().filter((_,i)=>i!==1),[p.x,p.z])
+ restored.f.stop()
  f.stop()
 })
 test('actual challenge actors, pair, retreat reset, one-time treasure choices and postgame lock',()=>{
@@ -137,5 +157,6 @@ test('actual challenge actors, pair, retreat reset, one-time treasure choices an
   assert.equal(takeCache(s,t.id,'essence'),false)
  }
  assert.equal(s.coins,320)
+ assert.equal(roadBonus(s),1.5)
  f.stop()
 })

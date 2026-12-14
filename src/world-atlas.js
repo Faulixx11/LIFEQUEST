@@ -10,7 +10,7 @@ export function spatialHash(x,z,seed){
  return ((h^(h>>>16))>>>0)/4294967296
 }
 
-// Permanent anchors on the road network. Chapter hubs remain separate until integration.
+// Permanent anchors on the road network. Each point is the world origin of an authored chapter district.
 export const regionAnchors=Object.freeze({
  coast:Object.freeze({x:384,z:10,radius:118}),
  peak:Object.freeze({x:0,z:-374,radius:126}),

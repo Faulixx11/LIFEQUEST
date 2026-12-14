@@ -1,3 +1,4 @@
+import {scenicTrails} from './world-trails.js'
 import {biomeAt,chapterHubAt,chapterHubs,gateNeeds} from './wilds.js'
 import {waterBlend,smooth} from './world-atlas.js'
 import {trials,lock} from './trials.js'
@@ -74,8 +75,12 @@ function itinerary(player,end,valid){
  }
  return []
 }
-export function navigation(s,player,valid){
- const end=target(s)
+export function reached(s,player){
+ const end=lookup(s.destination)
+ return end&&s.zone==='green'&&distance(player,end)<1?end.name:null
+}
+export function navigation(s,player,valid,automatic=null){
+ const end=automatic?lookup(automatic):target(s)
  if(!end)return null
  const next=itinerary(player,end,valid)[0]
  if(!next)return null
@@ -108,6 +113,7 @@ function mapSvg(s,player,route,focus,zoom){
   const a=96*(Math.ceil(x/96)+i),b=10+96*(Math.ceil((z-10)/96)+i)
   roads+='M'+u(a)+' 0V500M0 '+v(b)+'H800'
  }
+ const tracks=scenicTrails.map(t=>'<polyline stroke="#faeac4" stroke-width="3" stroke-dasharray="6 4" fill="none" points="'+t.points.map(([x,z])=>u(x)+','+v(z)).join(' ')+'"/>').join('')
  const line=route.length?[player,...route].map(p=>u(p.x)+','+v(p.z)).join(' '):''
  const markers=places.filter(p=>!p.trial||s.boss).map(p=>{
   const selected=s.destination===p.id
@@ -120,7 +126,7 @@ function mapSvg(s,player,route,focus,zoom){
  <g transform="scale(5)" shape-rendering="crispEdges">${terrain}</g>
  <path d="${roads}" fill="none" stroke="#ffe0a2" stroke-width="${zoom+2}" opacity=".72"/>
  <rect width="800" height="500" fill="#192636" opacity=".18"/>
- <polyline points="${line}" stroke="#302a38" stroke-width="10" fill="none"/>
+ ${tracks}<polyline points="${line}" stroke="#302a38" stroke-width="10" fill="none"/>
  <polyline points="${line}" stroke="#ffca59" stroke-width="6" stroke-dasharray="14 5" fill="none"/>
  <g text-anchor="middle" font-size="26" font-weight="bold" fill="#fff9dc" stroke="#203435" stroke-width="7" stroke-linejoin="round" paint-order="stroke">${markers}
  <text x="755" y="46">N</text><path d="M755 58l-13 30 13-7 13 7Z" stroke-width="3"/>
@@ -151,6 +157,7 @@ export function continentPage(page,arg,api){
   (selected?card('<h3>'+selected.name+' · '+selected.x+' / '+selected.z+'</h3>'+(detail?'<p>'+detail+'</p>':'')+status+row(player?btn('Zu Fuß weiter',api.close):'',btn('Ziel löschen',()=>set(null),'soft')),'accent'):'<p>Wähle ein Ziel für die Wegführung zu Fuß.</p>')+
   row(...places.filter(p=>!p.trial).map(choose))+
   (s.boss?card('<h4>✧ Freiwillige Prüfungen</h4>'+row(...places.filter(p=>p.trial).map(choose),nav('Sternenstraße','trials'))):'')+
+  '<details class="card"><summary>Sechs Nebenwege · gestrichelt</summary>'+scenicTrails.map(t=>'<p><b>'+t.name+'</b> · '+Math.round(t.length)+' m<br>Von '+t.points[0].join(' / ')+' bis '+t.points.at(-1).join(' / ')+'</p>').join('')+'</details>'+
   row(nav('Ostweg','trail'),nav('Kapitel','regions'),nav('Schreine','atlas')))
  return true
 }

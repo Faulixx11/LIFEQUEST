@@ -10,6 +10,21 @@ async function open(zone='green',width=720,height=460){
  const context=await browser.newContext({viewport:{width,height}})
  const page=await context.newPage()
  page.setDefaultTimeout(90000)
+ if(process.env.FIRST_FRAMES)await page.addInitScript(()=>{
+  const request=window.requestAnimationFrame.bind(window)
+  // Pause only the GL frame callback. Keep polling and the loading UI alive.
+  let draws=0,frames=0,frame=null
+  for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
+   const fn=WebGL2RenderingContext.prototype[name]
+   WebGL2RenderingContext.prototype[name]=function(...args){draws++;return fn.apply(this,args)}
+  }
+  window.requestAnimationFrame=cb=>request(t=>{
+   if(frame===cb)return
+   const before=draws
+   cb(t)
+   if(draws>before&&++frames>=2)frame=cb
+  })
+ })
  if(process.env.LOGIC_ONLY)await page.addInitScript(()=>{for(const draw of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced'])WebGL2RenderingContext.prototype[draw]=()=>{}})
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  if(zone!=='green')await page.addInitScript(({zone,raw})=>{
@@ -31,7 +46,7 @@ async function open(zone='green',width=720,height=460){
  return page
 }
 async function ready(page){
- await page.waitForFunction(()=>document.querySelector('#load')?.hidden)
+ await page.waitForFunction(()=>document.querySelector('#load')?.hidden,null,{polling:100})
 }
 async function snapshot(page,label){
  await page.screenshot({path:screens+'/'+label+'.png'})
