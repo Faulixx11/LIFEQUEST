@@ -44,10 +44,10 @@ export function makeRegionalAsset(kind,region,{low=false,side=1}={}){
     box(p.trim,s*.96,1.46,z*1.58,.56,.045,.04);
    }
   }
-  // Fill the gable from below, with no gaps in the roof profile.
-  for(let i=0;i<8;i++){
-   const f=(i+.5)/8;
-   box(p.wall,0,wallH+f*roofRise,0,3.16*(1-i/8),roofRise/8,2.84);
+  // Narrow upper courses stay below the sloped roof, retaining its silhouette.
+  for(let i=0;i<12;i++){
+   const f=(i+.5)/12;
+   box(p.wall,0,wallH+f*roofRise,0,Math.max(.05,Math.min(3.24,2*half*(1-(i+1)/12)+.07)),roofRise/12,2.84);
   }
   box(p.roof,0,wallH+roofRise+.08,0,.19,.19,3.45);
   box(p.trim,0,.98,1.51,.85,1.66,.13);
@@ -150,7 +150,7 @@ export function makeRegionalAsset(kind,region,{low=false,side=1}={}){
   box(p.wall,0,.64,0,2.62,.36,2.62);
   box(p.roof,0,3.47,0,1.34,5.30,1.34,0,Math.PI/4);
   box(p.metal,0,6.15,0,1.68,.22,1.68);
-  gem(p.light,0,7.15,0,.64,.85,.64);
+  gem(p.light,0,7.08,0,.64,.85,.64);
   // A segmented celestial dial around the suspended keystone.
   const n=low?8:16;
   for(let i=0;i<n;i++){
@@ -176,12 +176,30 @@ export function emitRegionalAsset(place,asset,{x=0,y=0,z=0,yaw=0}={}){
 }
 // Unsupported kinds return false so the original builder remains the fallback.
 export function drawRegionalHubAsset(place,height,point,hub=point?.hub,low=false){
- if(!point||!hub||typeof height!=='function'||![point.x,point.z,hub.x].every(Number.isFinite))return false;
+ if(typeof place!=='function'||!point||!hub||typeof height!=='function'||![point.x,point.z,hub.x].every(Number.isFinite))return false;
  const asset=makeRegionalAsset(point.kind,hub.id,{low,side:point.x<hub.x?-1:1});
  if(!asset||!Number.isFinite(point.r)||asset.radius>point.r)return false;
  // Turn port and town facades towards the thoroughfare. Quarter turns
  // preserve the square collision footprint and the gate's central passage.
  const facesRoad=point.kind==='lighthouse'||(point.kind==='house'&&point.z>hub.z);
  const yaw=facesRoad?-asset.side*Math.PI/2:0;
- return emitRegionalAsset(place,asset,{x:point.x,y:height(point.x,point.z),z:point.z,yaw});
+ const {x,z}=point,ground=height(x,z),base=asset.parts[0];
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ const samples=[ground];
+ for(const a of [-1,1])for(const b of [-1,1]){
+  const u=a*base.w/2,v=b*base.d/2;
+  samples.push(height(x+c*u+s*v,z-s*u+c*v));
+ }
+ let datum=ground;
+ if(point.kind==='gate'){
+  if(Math.abs(Math.abs(x-hub.x)-3.5)>1e-6)return false;
+  const road=Array.from({length:15},(_,i)=>height(hub.x-3.5+i*.5,z));
+  if(!road.every(Number.isFinite))return false;
+  datum=Math.max(...road);
+ }
+ if(!samples.every(Number.isFinite)||!Number.isFinite(datum))return false;
+ const bottom=Math.min(...samples),top=datum+base.y+base.h/2;
+ if(Math.max(...samples,datum)-bottom>.65||top<=bottom)return false;
+ const foundation=Object.freeze({...base,y:(bottom+top)/2-datum,h:top-bottom});
+ return emitRegionalAsset(place,{...asset,parts:[foundation,...asset.parts.slice(1)]},{x,y:datum,z,yaw});
 }

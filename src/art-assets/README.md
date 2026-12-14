@@ -10,3 +10,6 @@ The kit emits existing box, cone and crystal primitives. The lighthouse, house, 
 
 ## Verification
 Tests cover deterministic geometry, material values, triangle limits, conservative footprints, yaw transforms, gate beam alignment and fallback. See docs/TEST_REPORT.md for browser and touch coverage.
+
+## Terrain and comparison
+The foundation is fitted to rotated corners, and both gate halves share the highest sampled road datum. Unexpected steep or invalid terrain retains the existing fallback. The synchronized before/after preview compares the historical pre-3.1 builder against the current regional architecture. Run a static server from the repository root after npm ci, then open src/art-assets/hub-preview.html. This is a review scene, not gameplay or FPS verification.
