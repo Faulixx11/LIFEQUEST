@@ -56,7 +56,8 @@ export function green({scene,block,low=false,s={}}){
  const weather=s.weather==='Auto'?(now.getDate()%4===1?(season==='Winter'?'Schnee':'Regen'):'Sonne'):s.weather
  const snow=season==='Winter'||weather==='Schnee',autumn=season==='Herbst',rain=weather==='Regen'
  const night=time==='Nacht',evening=time==='Abend',fog=night?'#354e79':evening?'#efb49c':rain?'#a1bbbf':'#b8e4ed'
- scene.fog=new T.FogExp2(fog,night?.019:rain?.018:.0124);scene.background=color(fog)
+ // The low-quality ring is smaller; conceal its distant mesh edge while streaming.
+ scene.fog=new T.FogExp2(fog,low?(night||rain?.023:.018):(night?.019:rain?.018:.0124));scene.background=color(fog)
  const sun=new T.DirectionalLight(night?'#aacbff':evening?'#ffaf6a':'#fff0cc',night?.67:rain?1.1:2.48)
  const hemi=new T.HemisphereLight(night?'#7d9de5':evening?'#ffeded':'#e5f4ff',night?'#697999':'#99b1a2',night?.75:1.55)
  const sunvector=vec(-.62,evening?.45:.94,.28).normalize()
@@ -672,5 +673,5 @@ export function green({scene,block,low=false,s={}}){
   tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
   for(let update of animated)update(t,dt,player)
  }}
- return wilds({scene,village,s,low,weather})
+ return wilds({scene,village,s,low,weather,snow,autumn})
 }
