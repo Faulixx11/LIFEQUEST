@@ -215,6 +215,7 @@ export function journeyPage(page, arg, api, travel) {
         c.npc + ' · ' + c.role,
         card(j.won ? c.ending : c.story) +
           card(c.route) +
+          nav('Kartografenauftrag','fieldwork',c.id) +
           (j.met && !dungeon && maps[c.id] ? nav('Kartenforschung · '+maps[c.id].title,'chapterResearch') : '') +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
             j.met = true

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {equipment,stats} from './reality.js'
 import {species,pactIds,creature,activeBond} from './battle.js'
 import {creatureCatalog,newPactIds,optionalBossIds} from './creature-catalog.js'
+import {normalizeFieldNotes,routineLabels,dayLabels,companionHint,ecologyProfile} from './creature-ecology.js'
 
 const notes={
   slime:['Greenhaven · Wiesen am Gasthof','In seinen Beeren schlummert der Frühling. Beim Hüpfen verteilt es Samen auf kahlen Wegen.'],
@@ -37,7 +38,7 @@ export function initFauna(s){
     bonds[id]={level:Number.isInteger(b?.level)&&b.level>=1&&b.level<=5?b.level:1,xp:b?.xp===1?1:0}
     if(!seen.includes(id))seen.push(id)
   }
-  s.fauna={seen,observed,bonds,visual:Number.isSafeInteger(old?.visual)?old.visual:0}
+  s.fauna={seen,observed,fieldNotes:normalizeFieldNotes(old?.fieldNotes,observed),bonds,visual:Number.isSafeInteger(old?.visual)?old.visual:0}
   s.rpg.aim=s.rpg.aim==='facing'?'facing':'nearest'
 }
 export function recruit(s,id){
@@ -114,12 +115,13 @@ export function faunaPage(page,arg,api){
   }
   if(id){
     const k=species[id],b=f.bonds[id],known=f.seen.includes(id),studied=s.bestiary.includes(id)||f.observed?.includes(id)
+    const note=f.fieldNotes?.[id],profile=ecologyProfile(id),hint=companionHint({id,level:b?.level??1})
     const [place,story]=notes[id]
     const weak=k.affinity?(k.affinity[0]>k.affinity[1]?'Frost wirkt besonders gut.':k.affinity[1]>k.affinity[0]?'Funken wirken besonders gut.':'Beide Zauber wirken ähnlich.')+(k.guard?' Der Runenmantel wird nach dem Zauber durchlässig.':''):['Feuer','Blatt'].includes(k.element)?'Frost wirkt besonders gut.':['Wasser','Licht'].includes(k.element)?'Nutze Funken statt Frost.':'Triff den offenen Kern nach seinem Zauber.'
     const action=b?btn(r.pet===key(id)?'Pausieren':'Mitnehmen',()=>{r.pet=r.pet===key(id)?'':key(id);update()}):
       studied&&!k.bossTier?btn('Runensiegel öffnen · Verbünden',()=>{if(recruit(s,id)){sound('reward');toast(k.name+' begleitet dich.');refresh();go('companions',id)}}):''
     html+=card('<small>'+stage(s,id)+' · '+place+'</small><h3>'+(known?k.name:'Unbekannte Spur')+'</h3>'+
-      (known?'<div id="aether-model" aria-label="3D-Modell zum Drehen" style="border-radius:16px;background:radial-gradient(ellipse,#395674,#10223c)"></div><small>Zum Drehen ziehen · Stufe '+k.level+' · '+k.element+'</small><p>'+story+' '+weak+'</p>'+(k.behavior?'<p>'+behaviorLabels[k.behavior]+(k.bossTier?'':' · Beobachtung: '+(k.behavior==='territorial'?'5,2–8':'3,2–8')+' m, '+k.observe+' s (ohne Begleiterbonus)')+'</p>':'')+(k.bossTier?'<b>'+ (k.bossTier==='major'?'Großer Weltwächter':'Mini-Boss')+'</b><p>Drei Prüfungsphasen · kein Bündnis.</p>':'<b>'+k.ability+'</b> '+effects[k.effect]+' bei jedem dritten Funken. +'+Math.round((k.multiplier-1)*100)+' % '+(k.perk==='jump'?'Sprungkraft':'Tempo')+'<p>Ab Stufe 3 · '+k.form+'</p>'+(k.exploration?'<p>'+ (k.exploration==='scout'?'Spurensinn · Beobachtung aus größerer Entfernung.':'Ruhefeld · Verkürzt Beobachtungen.')+'</p>':'')):'<p>Suche hier nach einem Wesen des Elements '+k.element+'.</p>')+
+      (known?'<div id="aether-model" aria-label="3D-Modell zum Drehen" style="border-radius:16px;background:radial-gradient(ellipse,#395674,#10223c)"></div><small>Zum Drehen ziehen · Stufe '+k.level+' · '+k.element+'</small><p>'+story+' '+weak+'</p>'+(k.behavior?'<p>'+behaviorLabels[k.behavior]+(k.bossTier?'':' · Beobachtung: '+(k.behavior==='territorial'?'5,2–8':'3,2–8')+' m, '+k.observe+' s (ohne Begleiterbonus)')+'</p>':'')+(profile?'<p>Bevorzugt: '+dayLabels[profile.preferred]+' · '+profile.weather+'. Die Aktivität wechselt mit Wetter und Tageszeit.</p>':'')+(note?'<p><b>Feldnotiz:</b> '+routineLabels[note.activity]+' · '+dayLabels[note.day]+' · '+note.weather+' · '+note.habitat+'</p>':'')+(hint?'<p><b>'+hint.label+'</b> · Aktiver Begleiter zeigt unentdeckte Wesen im Umkreis von '+hint.range+' m mit einem Signal an.</p>':'')+(k.bossTier?'<b>'+ (k.bossTier==='major'?'Großer Weltwächter':'Mini-Boss')+'</b><p>Drei Prüfungsphasen · kein Bündnis.</p>':'<b>'+k.ability+'</b> '+effects[k.effect]+' bei jedem dritten Funken. +'+Math.round((k.multiplier-1)*100)+' % '+(k.perk==='jump'?'Sprungkraft':'Tempo')+'<p>Ab Stufe 3 · '+k.form+'</p>'+(k.exploration?'<p>'+ (k.exploration==='scout'?'Spurensinn · Beobachtung aus größerer Entfernung.':'Ruhefeld · Verkürzt Beobachtungen.')+'</p>':'')):'<p>Suche hier nach einem Wesen des Elements '+k.element+'.</p>')+
       (b?'<p>Stufe '+b.level+(b.level===5?' · Maximum':' · '+b.xp+' / 2 Resonanz')+'</p>':'')+action,'accent')
   }
   html+=gr(...ids.map(i=>nav('<small>'+stage(s,i)+'</small><br>'+(f.seen.includes(i)?species[i].name:species[i].element+' · ?'),page,i,i===id?'tile':'soft tile')))
