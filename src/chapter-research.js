@@ -3,7 +3,7 @@
 const def=(title,start,goal,via,blocked,clue,reward)=>Object.freeze({title,start,goal,via,blocked:Object.freeze(blocked),clue,reward:Object.freeze(reward)})
 export const maps=Object.freeze({
  coast:def('Namis Gezeitenkarte',20,4,12,[1,6,8,11,16,19,23],'Zeichne den Weg vom Hafen über die Lotsenboje zum Leuchtturm. Die dunklen Felder sind überflutet.',{xp:100,essence:5,treasure:12,crystal:2}),
- peak:def('Ivens Windkarte',24,0,13,[1,5,7,10,12,17,21],'Finde vom Schutzhaus über den Windmesser zur Warte. Dunkle Felder sind unpassierbare Grate.',{xp:140,essence:7,treasure:16,crystal:3}),
+ peak:def('Ivens Windkarte',24,0,13,[5,7,10,12,17,21,22],'Finde vom Schutzhaus über den Windmesser zur Warte. Dunkle Felder sind unpassierbare Grate.',{xp:140,essence:7,treasure:16,crystal:3}),
  eldoria:def('Maelis und die zwei Karten',20,4,7,[0,3,6,11,13,16,18,23],'Beginne am Stadttor, überprüfe die Beobachtungsstele und zeichne den Weg zum Archiv. Dunkle Felder sind verschwundene Straßen.',{xp:180,essence:9,treasure:20,crystal:4})
 })
 const adjacent=(a,b)=>Math.abs(a%5-b%5)+Math.abs(Math.floor(a/5)-Math.floor(b/5))===1
