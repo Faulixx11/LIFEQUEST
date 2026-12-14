@@ -1,0 +1,3 @@
+# Validation snapshot — PR #64 561fabed
+
+No source changes or production registration edits. Test-only branch from the exact integration candidate. The regression starts after Act I with fixture progress, follows the actual continent navigation and joystick/tick movement between all three hubs, uses warp only for short outdoor NPC/landmark checkpoints, then walks the actual three regional dungeon routes, solves the original puzzles through menu callbacks, defeats the real guardians with boosted test stats, verifies one-time artifacts, returns and reloads. Renderer and DOM are stubs. The test does not certify browser rendering, physical devices, balance or a fresh-save Act I. No merge or release intended.
