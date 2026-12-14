@@ -3,6 +3,7 @@ import {chapterHubs,drawHubStructure} from '../world-hubs.js';
 import {landscape,biomeAt} from '../wilds.js';
 import {roadDistance,smooth} from '../world-atlas.js';
 import {drawRegionalHubAsset} from './regional-kit.js';
+import {drawLegacyHubStructure} from './hub-legacy-baseline.js';
 
 // An inspection of actual chapter-hub layouts, not a second world engine.
 // Both views use identical sampled terrain, primitives, light and camera.
@@ -43,7 +44,7 @@ export function createHubComparison(region,{low=false,seed=86603}={}){
   for(const p of hub.structures){
    const point={...p,x:p.x+hub.x,z:p.z+hub.z,hub};
    if(improved&&drawRegionalHubAsset(place,height,point,hub,low))replacements++;
-   else{drawHubStructure(place,height,point,hub);originals++;}
+   else{(improved?drawHubStructure:drawLegacyHubStructure)(place,height,point,hub,improved?low:false);originals++;}
   }
   for(const [shape,rows] of buckets){
    const geo=shapes[shape],mesh=new T.InstancedMesh(geo,paint,rows.length);

@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 // Original pentatonic motifs. Sound starts only after a gesture.
 const themes = {
  green:[62,69,74,76,69,66,64,69], 'Emerald Highlands':[67,71,74,79,78,74,71,69],
@@ -8,6 +9,7 @@ const themes = {
  'Astral Realm':[61,68,73,80,78,73,71,68],
  coast:[65,72,74,77,76,72,69,67], peak:[59,66,71,78,73,71,66,62],
  temple:[57,64,60,67,64,59,57,52], tide:[53,60,63,68,67,60,58,56],
+ eldoria:[60,64,69,76,71,64,67,62], mirror:[57,64,71,76,76,71,64,57],
  storm:[50,57,62,65,69,65,60,57]
 }
 export function score(ctx,s){
@@ -34,10 +36,10 @@ export function score(ctx,s){
  function tick(){
   const time=ctx.currentTime
   const rain=s.weather==='Regen'
-  tone.frequency.setTargetAtTime((rain?1900:s.zone==='coast'?920:420)+120*Math.cos(step*.5),time,.45)
+  tone.frequency.setTargetAtTime((rain?1900:currentPlace(s)==='coast'?920:420)+120*Math.cos(step*.5),time,.45)
   air.gain.setTargetAtTime(document.hidden?0:s.ambience*.0015,time,.2)
   if(document.hidden||ctx.state!=='running')return
-  const melody=(s.zone==='green'&&themes[s.wilds?.currentName])||themes[s.zone]||themes.green
+  const melody=(currentPlace(s)==='green'&&themes[s.wilds?.currentName])||themes[currentPlace(s)]||themes.green
   if(s.music>0){
    note(melody[step%8],s.music*.0007,time)
    if(step%4===0)note(melody[0]-12,s.music*.00045,time)

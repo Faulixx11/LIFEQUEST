@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 // Optional archaeology at existing chapter NPCs: restore a 3x3 mosaic.
 const signs=['●','◆','▲','✦'], border='—'
 const def=(title,story,offset,initial,reward)=>Object.freeze({title,story,offset,initial:Object.freeze(initial),reward:Object.freeze(reward)})
@@ -40,7 +41,7 @@ export function normalizeRestoration(id,raw){
  if(!board||typeof done!=='boolean'||(done&&!board.ready))throw Error('Ungültige Restaurierung')
  return {turns:[...turns],done}
 }
-export const restorationAvailable=(s,id)=>own(restorations,id)&&s.zone===id&&s.journey?.[id]?.met===true&&s.journey[id].sites.length===2
+export const restorationAvailable=(s,id)=>own(restorations,id)&&currentPlace(s)===id&&s.journey?.[id]?.met===true&&s.journey[id].sites.length===2
 export function restoreAction(s,id,action,index){
  if(!restorationAvailable(s,id))return false
  const r=s.journey[id].restoration,d=restorations[id]

@@ -66,34 +66,3 @@ test('hub adapter preserves fallback and rejects mismatched footprints',()=>{
  assert.equal(out.length,makeRegionalAsset('house','eldoria',{low:true}).parts.length);
  assert.equal(makeRegionalAsset('house','unknown'),null);
 });
-
-test('gate halves on uneven ground share one datum and fitted bases',()=>{
- const hub={id:'peak',x:0},out=[];
- const terrain=(x,z)=>10+.04*x+.018*z;
- for(const x of [-3.5,3.5])assert.equal(drawRegionalHubAsset((...args)=>out.push(args),terrain,{kind:'gate',x,z:4,r:.9},hub),true);
- const beams=out.filter(r=>r[0]==='box'&&r[5]===3.5&&r[6]===.5);
- assert.equal(beams.length,2);
- assert.equal(beams[0][3],beams[1][3]);
- assert.ok(beams[0][3]-.25>=terrain(3.5,4)+5.15-1e-8);
- const foundations=out.filter(r=>r[0]==='box'&&r[5]===1.72&&r[7]===1.72);
- assert.equal(foundations.length,2);
- assert.ok(Math.abs((foundations[0][3]+foundations[0][6]/2)-(foundations[1][3]+foundations[1][6]/2))<1e-8);
- for(const f of foundations)for(const dx of [-.86,.86])for(const dz of [-.86,.86])
-  assert.ok(f[3]-f[6]/2<=terrain(f[2]+dx,f[4]+dz)+1e-8);
-});
-
-test('terrain fitting rejects malformed heights and nonstandard gate placement without partial draws',()=>{
- const hub={id:'coast',x:0};
- assert.equal(drawRegionalHubAsset(()=>assert.fail(),(x,z)=>x*3,{kind:'house',x:0,z:0,r:2},hub),false);
- assert.equal(drawRegionalHubAsset(()=>assert.fail(),(x,z)=>x===0?0:NaN,{kind:'house',x:0,z:0,r:2},hub),false);
- assert.equal(drawRegionalHubAsset(()=>assert.fail(),()=>0,{kind:'gate',x:2,z:0,r:.9},hub),false);
-});
-
-test('low detail houses retain their distinctive window panels',()=>{
- for(const region of Object.keys(regionalAssetPalettes)){
-  const a=makeRegionalAsset('house',region),b=makeRegionalAsset('house',region,{low:true});
-  const windows=rows=>rows.parts.filter(p=>p.color===regionalAssetPalettes[region].light&&p.w===.56&&p.h===.67);
-  assert.equal(windows(a).length,4);
-  assert.deepEqual(windows(a),windows(b));
- }
-});

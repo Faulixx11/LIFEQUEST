@@ -13,7 +13,8 @@ test('Both new regions support exploration, sealed halls, three-phase guardians 
     rpg: { experiences: 4, owned: [], essence: 0, treasure: 0, class: 'Explorer', difficulty: 0.5 },
   }
   initJourney(s)
-  for (const chapter of chapters) {
+  // Eldoria has a different puzzle and is covered by eldoria-contract and gameplay-guidance.
+  for (const chapter of chapters.filter(c=>['coast','peak'].includes(c.id))) {
     const j = s.journey[chapter.id]
     const noop = () => {},
       scene = new T.Scene(),

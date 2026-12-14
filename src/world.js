@@ -21,10 +21,7 @@ export function world(canvas,s,hook){
  canvas.onwheel=e=>trip.pointer('wheel',e)
  addEventListener('resize',trip.resize)
  const pos=s.zone==='green'&&s.campPosition
- if(pos&&(pos.x<97.6||s.wilds.open)){
-  trip.start(s.zone,pos.x,pos.z)
-  trip.warp(pos.x,pos.z)
- }else trip.start(s.zone)
+ trip.start(s.zone,pos?.x,pos?.z)
  requestAnimationFrame(frame)
  return {...trip,setup:trip.refresh,switchTo:trip.start,photo(){
   trip.photo()

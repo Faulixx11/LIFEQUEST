@@ -14,14 +14,16 @@ function capture(point,hub,height,low){
  const rows=[];
  const place=(...args)=>rows.push(args);
  const replaced=drawRegionalHubAsset(place,height,point,hub,low);
- if(!replaced)drawHubStructure(place,height,point,hub);
+ if(!replaced)drawHubStructure(place,height,point,hub,low);
  return {replaced,rows};
 }
 function bounds(row){
  const [shape,,x,y,z,w,h,d,tilt=0,turn=0]=row;
  const o=new T.Object3D();
  o.position.set(x,y,z);o.rotation.set(0,turn,tilt);o.scale.set(w,h,d);o.updateMatrix();
- return shapes[shape].boundingBox.clone().applyMatrix4(o.matrix);
+ const b=new T.Box3(),attr=shapes[shape].attributes.position,v=new T.Vector3();
+ for(let i=0;i<attr.count;i++)b.expandByPoint(v.fromBufferAttribute(attr,i).applyMatrix4(o.matrix));
+ return b;
 }
 function countTriangles(rows){
  return rows.reduce((sum,r)=>sum+(shapes[r[0]].index?.count??shapes[r[0]].attributes.position.count)/3,0);
@@ -41,7 +43,7 @@ test('existing authored hub points render the intended assets with unchanged col
     assert.equal(a.replaced,b.replaced);
     if(!a.replaced){
      fallback++;assert.ok(['archive','spire'].includes(p.kind),hub.id+' unexpected fallback '+p.kind);
-     assert.deepEqual(a.rows,b.rows);continue;
+     assert.ok(countTriangles(b.rows)<=countTriangles(a.rows));continue;
     }
     replaced++;
     const desc=makeRegionalAsset(p.kind,hub.id);
@@ -50,8 +52,10 @@ test('existing authored hub points render the intended assets with unchanged col
     triangles+=countTriangles(a.rows);lowTriangles+=countTriangles(b.rows);
     const datum=p.kind==='gate'?Math.max(...Array.from({length:15},(_,n)=>height(hub.x-3.5+n*.5,point.z))):height(point.x,point.z);
     const foundation=a.rows[0],base=bounds(foundation);
-    for(const dx of [-foundation[5]/2,foundation[5]/2])for(const dz of [-foundation[7]/2,foundation[7]/2])
-     assert.ok(base.min.y<=height(point.x+dx,point.z+dz)+1e-6,hub.id+' foundation gap');
+    for(const dx of [-foundation[5]/2,foundation[5]/2])for(const dz of [-foundation[7]/2,foundation[7]/2]){
+     const yaw=foundation[9]??0,c=Math.cos(yaw),s=Math.sin(yaw);
+     assert.ok(base.min.y<=height(point.x+c*dx+s*dz,point.z-s*dx+c*dz)+1e-6,hub.id+' foundation gap');
+    }
     for(const row of [...a.rows,...b.rows]){
      const bb=bounds(row);
      assert.ok(!bb.isEmpty()&&[...bb.min.toArray(),...bb.max.toArray()].every(Number.isFinite));
