@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {terrainGeometry,terrainResolution} from '../src/world-terrain.js'
+import {terrainGeometry,terrainResolution,terrainEdgeLimit} from '../src/world-terrain.js'
 import {wilds,landscape,generateChunk} from '../src/wilds.js'
 
 const village={height:()=>2,inside:()=>true,update(){}}
@@ -133,9 +133,32 @@ test('long distance restoration retains exact road positions and finite meshes f
   map.stream(p);settled(map,p)
   assert.equal(map.streaming.active,25)
   assert.ok(map.streaming.collisionCache<=24)
+  assert.ok(map.streaming.terrainEdgeCache<=terrainEdgeLimit)
   for(const o of scene.children)if(o.isGroup)o.traverse(m=>{
    if(m.name.startsWith('atlas-terrain:'))assert.ok(m.geometry.attributes.position.array.every(Number.isFinite))
   })
  }
  assert.deepEqual(s.wilds.collected,['atlas:v1:1024,-2048:resource:0'])
+})
+
+test('perimeter cache is bounded and cached/uncached meshes remain exactly equivalent',()=>{
+ const cache=new Map()
+ let calls=0
+ const counted=(x,z)=>{calls++;return height(x,z)}
+ const make=(cx,cz,near,edgeCache)=>terrainGeometry({cx,cz,low:false,near,height:counted,color,edgeCache})
+ const first=make(384,224,false,cache),firstCalls=calls
+ calls=0
+ const second=make(384,224,true,cache),warmCalls=calls
+ calls=0
+ const uncached=make(384,224,true,undefined)
+ assert.ok(warmCalls<calls,'cached boundary reduces height samples')
+ assert.ok(firstCalls>0)
+ for(const k of ['position','normal','color'])assert.deepEqual(second.attributes[k].array,uncached.attributes[k].array)
+ assert.deepEqual(second.index.array,uncached.index.array)
+ first.dispose();second.dispose();uncached.dispose()
+ for(let n=0;n<40;n++){
+  const g=make(3200+n*64,-640,false,cache);g.dispose()
+  assert.ok(cache.size<=terrainEdgeLimit)
+ }
+ assert.equal(cache.size,terrainEdgeLimit)
 })
