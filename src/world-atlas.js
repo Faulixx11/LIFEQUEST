@@ -1,4 +1,5 @@
 // AETHERIA atlas v1. All spatial queries use world coordinates and the save seed.
+import {scenicDistance} from './world-trails.js'
 const {abs,min,max,floor,sin,cos,hypot}=Math
 export const clamp01=v=>max(0,min(1,v))
 export const smooth=(a,b,v)=>{const t=clamp01((v-a)/(b-a));return t*t*(3-2*t)}
@@ -9,7 +10,7 @@ export function spatialHash(x,z,seed){
  return ((h^(h>>>16))>>>0)/4294967296
 }
 
-// Permanent anchors on the road network. Chapter hubs remain separate until integration.
+// Permanent anchors on the road network. Each point is the world origin of an authored chapter district.
 export const regionAnchors=Object.freeze({
  coast:Object.freeze({x:384,z:10,radius:118}),
  peak:Object.freeze({x:0,z:-374,radius:126}),
@@ -42,7 +43,10 @@ export function atlasBiome(x,z,seed,biomes){
  return biomes[n===0?1:n+2]
 }
 export function roadDistance(x,z){
- return min(abs(x-96*Math.round(x/96)-sin(z*.15)),abs(z-10-96*Math.round((z-10)/96)-.8*sin(x*.32)))
+ const grid=min(abs(x-96*Math.round(x/96)-sin(z*.15)),abs(z-10-96*Math.round((z-10)/96)-.8*sin(x*.32)))
+ // Terrain, water causeways, path colors and scenery exclusions all use
+ // the same route distance; old roads are never removed.
+ return scenicDistance(x,z,grid)
 }
 export function pondDistance(x,z){
  return hypot(x-96*Math.round((x-26)/96)-26,z-96*Math.round((z+25)/96)+25)

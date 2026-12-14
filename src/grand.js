@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 import {initSurveys,surveyPage} from './field-surveys.js'
 import { chapterAt, chapters, regionName } from './journey.js'
 
@@ -9,7 +10,7 @@ export function pathFor(s) {
     reward: 'Elyrs Krone · Passage zur Silver Coast',
     stages: [
       [s.met, 'Sprich am südlichen Weg mit Elara.'],
-      [r.key, 'Waldschlüssel · 3 Erlebnisse mit kreativem Funken oder 5 beliebige (' + r.experiences + ' erlebt).'],
+      [r.key, 'Waldschlüssel · Sylvar und drei Schreine, alternativ 3 Erlebnisse mit kreativem Funken oder 5 beliebige (' + r.experiences + ' erlebt).'],
       [w.fragment, 'Folge dem Ostweg und befreie Sylvar für das Kristallfragment.'],
       [w.open, 'Öffne die Barriere hinter Sylvar mit Schlüssel und Fragment.'],
       [s.seals.length === 3, 'Betritt den Waldtempel und wecke Blatt, Mond und Stern (' + s.seals.length + '/3).'],
@@ -82,6 +83,12 @@ export function initGrand(s) {
     !integer(r.light, 6) || !integer(r.phase, 2) || !Array.isArray(r.seen) || r.seen[0] !== 20 ||
     !r.seen.every(i => integer(i, 24)) || new Set(r.seen).size !== r.seen.length ||
     r.seen.includes(4) || (r.phase && r.at !== 4))) throw Error('Ungültige Expedition')
+  if(r!==null){
+    const map=expedition(r.seed)
+    if(r.seen.some((i,n)=>n>0&&!r.seen.slice(0,n).some(j=>adjacent(i,j)))||
+       (!r.seen.includes(r.at)&&!r.seen.some(i=>adjacent(i,r.at)))||
+       (r.at===4&&r.seen.filter(i=>map[i].kind==='seal').length!==3))throw Error('Ungültiger Expeditionsweg')
+  }
 }
 
 const landscapes = [
@@ -128,11 +135,17 @@ function inspect(r) {
 export function act(s, move) {
   const g = s.grand, r = g.run
   if (!unlocked(s) || !r) return false
+  if(move==='discard'){g.run=null;return 'discarded'}
   const { map, room, seals, relics, answer } = inspect(r)
   if (!r.light) {
     if (move !== 'retry') return false
     g.run = null
     return startRun(s)
+  }
+  if(move&&typeof move==='object'){
+    const target=move.retreat
+    if(r.seen.includes(r.at)||!integer(target,24)||!r.seen.includes(target)||!adjacent(target,r.at))return false
+    r.at=target;r.phase=0;return 'retreat'
   }
   if (r.seen.includes(r.at)) {
     if (!integer(move,24) || !adjacent(move,r.at) || (move === 4 && seals < 3)) return false
@@ -149,15 +162,15 @@ export function act(s, move) {
     }
     if (room.kind === 'gate') {
       if (seals < 3) return false
-      if (++r.phase === 3) {
-        g.completed++
-        if (relics === 2) g.mastered++
-        s.xp += 35
-        s.rpg.essence += 8
-        s.rpg.treasure += 10 + relics * 5
+      if (r.phase===2) {
+        const changes=[[g,'completed',1],[g,'mastered',relics===2?1:0],[s,'xp',35],
+          [s.rpg,'essence',8],[s.rpg,'treasure',10+relics*5]]
+        if(changes.some(([o,k,n])=>!integer(o?.[k])||!integer(o[k]+n)))return false
+        for(const [o,k,n] of changes)o[k]+=n
         g.run = null
         return 'win'
       }
+      r.phase++
     } else r.seen.push(r.at)
   }
   return true
@@ -178,12 +191,15 @@ function constellation(path) {
     </g>`).join('')}</svg>`
 }
 
-function board(api) {
+function board(api,arg) {
   const {s,btn,row,card,save,go,toast} = api
   const r = s.grand.run
   const {map, room, target, seals, relics, puzzle} = inspect(r)
   const free = r.seen.includes(r.at)
+  const snapshot=[r.at,r.phase,r.light,r.seen.length]
+  const same=()=>s.grand.run===r&&[r.at,r.phase,r.light,r.seen.length].every((v,i)=>v===snapshot[i])
   function play(move) {
+    if(!same())return
     const result = act(s,move)
     if (!result) return
     save()
@@ -193,8 +209,12 @@ function board(api) {
       toast('Expedition geschafft · +35 XP · +8 Essenz · +' + (10 + 5 * relics) + ' Schatzpunkte')
     }
     if (result === 'miss') toast('Das Zeichen verblasst · −1 Licht')
+    if(result==='retreat')toast('Zum letzten sicheren Weg zurück · Licht unverändert')
+    if(result==='discarded')toast('Expedition beendet · Hauptgeschichte und Belohnungen unverändert')
     go('expeditions',null,true)
   }
+  if(arg?.confirmDiscard===true)return card('<h3>Diese Runde verwerfen?</h3><p>Nur der aktuelle Kartenweg wird zurückgesetzt. Hauptgeschichte, frühere Expeditionen und erhaltene Belohnungen bleiben unverändert.</p>')+
+    row(btn('Runde verwerfen',()=>play('discard'),'soft'),btn('Weiterspielen',()=>{if(same())go('expeditions',null,true)},'sun'))
   const grid = map.map(({kind,land},i) => {
     const here = i === r.at, near = adjacent(i,r.at), seen = r.seen.includes(i)
     const icon = here ? '◎' : seen ? '·' : kind === 'gate' || near ? symbols[kind] : land[2]
@@ -218,10 +238,16 @@ function board(api) {
       'Bändige ' + elements[target] + '. Glut besiegt Blatt, Blatt besiegt Wasser und Wasser besiegt Glut.') +
       '</p>' + row(...elements.map((e,i)=>btn(e,()=>play(i))))
   }
+  const retreat=r.light&&!free?row(...r.seen.filter(i=>adjacent(i,r.at)).map(i=>{
+    const direction=({'-5':'Norden','5':'Süden','-1':'Westen','1':'Osten'})[i-r.at]
+    return btn('Rückzug · '+direction,()=>play({retreat:i}),'soft')
+  })) : ''
   return '<small>' + map[20].land[0] + ' → ' + map[4].land[0] + ' · Seed ' + r.seed + '</small>' +
     '<h3>' + room.land[0] + ' · Licht ' + r.light + ' · ◆ ' + seals + '/3 · ★ ' + relics + '/2</h3>' +
     '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">' + grid + '</div>' +
-    card(action,'accent') + '<p>◎ Du · ✚ Quelle (+2 Licht) · ✦ Kreatur · ? Rätsel · ★ Relikt. Fehler kosten ein Licht. Dein Weg bleibt beim Verlassen gespeichert.</p>'
+    card(action,'accent') + retreat + '<p>◎ Du · ✚ Quelle (+2 Licht) · ✦ Kreatur · ? Rätsel · ★ Relikt. Fehler kosten ein Licht. Dein Weg bleibt beim Verlassen gespeichert. Rückzug aus einem offenen Feld kostet kein Licht.</p>'+
+    row(navBack(),btn('Runde verwerfen…',()=>{if(same())go('expeditions',{confirmDiscard:true},true)},'soft'))
+  function navBack(){return btn('Pausieren · Abenteuerpfad',()=>{if(same())go('grand',null,true)},'soft')}
 }
 
 export function grandPage(page,arg,api) {
@@ -234,15 +260,15 @@ export function grandPage(page,arg,api) {
     const next = now?.stages.find(([done])=>!done)?.[1] || 'Starte eine Expedition.'
     const expeditionAct=['I','II','III','IV','V','VI','VII','VIII','IX','X'][path.length]??String(path.length+1)
     panel('Mein Abenteuerpfad',
-      constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
-        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Reisebriefe','chapterDispatchJournal'),nav('Erlebnisse','reality')),'accent') +
+      constellation(path) + card('<small>Standort · ' + regionName(currentPlace(s)) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
+        '</h3><p>' + next + '</p>' + row(nav('Kontinent','continent'),nav('Sternenstraße','trials'),nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Reisebriefe','chapterDispatchJournal'),nav('Erlebnisse','reality')),'accent') +
       path.map(a=>card('<h3>' + (a.done ? '✓ ' : a === now ? '◉ ' : '○ ') + a.title + ' · ' + a.region + '</h3>' +
         (a.done ? '' : '<div style="border-left:3px solid #e4b54d;padding-left:12px">' +
           a.stages.map(([done,text])=>'<p>' + (done ? '✓ ' : '◇ ') + text + '</p>').join('') + '</div>') +
         '<small>' + a.reward + '</small>')).join('') +
       nav(expeditionAct+' · Expeditionen','expeditions',null,'full sun'))
   } else if (page === 'travellers') {
-    const local = chapterAt(s.zone)?.id
+    const local = chapterAt(currentPlace(s))?.id
     const here = local === 'coast' ? [1,3,7] : local === 'peak' ? [4,6] : [0,2,5]
     const order = [...here, ...party.map((_,i)=>i).filter(i=>!here.includes(i))]
     panel('Die Reisegruppe',order.map(i=>{
@@ -262,7 +288,7 @@ export function grandPage(page,arg,api) {
     }).join(''))
   } else if (page === 'expeditions') {
     panel('Expeditionen', !unlocked(s) ? card('Befreie Elyr, Nerida und Auron, um den Sternenweg zu öffnen.') + nav('Abenteuerpfad','grand') :
-      (g.run ? board(api) : card('<h3>Der Sternenweg</h3>Erkunde zwei verbundene Landschaften auf einer Spielkarte. Löse drei Siegel und besänftige den Turmhüter. Ein angelegtes Sturmherz spendet ein Licht mehr.' +
+      (g.run ? board(api,arg) : card('<h3>Der Sternenweg</h3>Erkunde zwei verbundene Landschaften auf einer Spielkarte. Löse drei Siegel und besänftige den Turmhüter. Ein angelegtes Sturmherz spendet ein Licht mehr.' +
         '<p>35 XP · 8 Essenz · 10 Schatzpunkte und je 5 weitere pro Relikt. Finde beide für die Meisterschaft.</p>' +
         btn('Expedition starten',()=>{if(startRun(s)){save();go(page,null,true)}},'full sun')) ) +
       '<p>Abgeschlossen · ' + g.completed + ' &nbsp; Meisterschaften · ' + g.mastered + '</p>' + nav('Reisegruppe','travellers'))
