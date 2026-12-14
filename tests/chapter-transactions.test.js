@@ -74,7 +74,8 @@ function ui(s){
 }
 test('Regional NPC and gate callbacks recheck location, chapter reference and unlocks',()=>{
  const s=fresh(),u=ui(s)
- s.zone='peak';assert.equal(u.render('chapterNPC'),false)
+ s.zone='peak';assert.equal(u.render('chapterNPC'),true)
+ assert.match(u.output,/frei erkundbar/);assert.equal(u.buttons.has('Auftrag annehmen'),false);assert.equal(u.saves,0)
  s.zone='coast';assert.ok(u.render('chapterNPC'))
  const accept=u.buttons.get('Auftrag annehmen')
  accept();accept();assert.equal(u.saves,1)
@@ -101,7 +102,8 @@ test('Chapter secrets are atomic and visibly one-time; locked travel buttons can
  u.render('chapterSecret');assert.equal(s.rpg.materials.crystal,3);assert.equal(u.saves,1)
  u.render('chapterSecret');assert.match(u.output,/bereits geborgen/)
  assert.equal(s.rpg.materials.crystal,3);assert.equal(u.saves,1)
- s.journey.coast.won=true;u.render('regions')
+ s.journey.coast.won=true;s.hubs=['peak'];s.wilds={open:true};u.render('regions')
+ assert.ok(u.buttons.has('Reisen · Stormpeak'))
  const travel=u.buttons.get('Reisen · Stormpeak')
  s.journey.coast.won=false;travel()
  assert.equal(u.travels.length,0)
