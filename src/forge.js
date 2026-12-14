@@ -9,6 +9,7 @@ export const additions = {
   halo:['armor','Himmelsrobe','Über den Wolken gewoben.','Schmiede',{armorBonus:3,magicBonus:3}],
   pearl:['charm','Gezeitenperle','Im Inneren rauscht das Meer.','Nerida · Silver Coast',{magicBonus:8,vitality:15}],
   galeheart:['charm','Sturmherz','Das Echo des höchsten Gipfels.','Auron · Stormpeak',{power:9,speed:10}],
+  mirrorcompass:['charm','Spiegelkompass','Maelis und Orvyn bewahren darin die Karte der offenen Wege.','Spiegelarchiv · Eldoria',{magicBonus:6,speed:8,vitality:12}],
   aurora:['rune','Morgenlicht','Jeder dritte Sternenfunke schenkt bei Zielkontakt 4 Leben.','Schmiede',{vitality:5}],
   pulse:['rune','Pulsschlag','Die Schutzwelle lädt zusätzlich 25 Ausdauer auf.','Schmiede',{magicBonus:2}],
   gale:['rune','Windspirale','Ausweichen verkürzt die Frostpause um eine Sekunde.','Schmiede',{speed:4}]
