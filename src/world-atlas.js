@@ -12,7 +12,8 @@ export function spatialHash(x,z,seed){
 // Permanent anchors on the road network. Chapter hubs remain separate until integration.
 export const regionAnchors=Object.freeze({
  coast:Object.freeze({x:384,z:10,radius:118}),
- peak:Object.freeze({x:0,z:-374,radius:126})
+ peak:Object.freeze({x:0,z:-374,radius:126}),
+ eldoria:Object.freeze({x:576,z:-374,radius:112})
 })
 export const extraBiomes=[
  ['coast','Silver Coast',0xb7c996,0x318e83,'palm','silver','crab',1.18,7],
@@ -26,7 +27,8 @@ export const extraBiomes=[
  ['autumn','Ember Grove',0xb59a54,0xc96b37,'oak','food','hare',1.1,10],
  ['glacier','Glass Glacier',0xb2d0e7,0x75bade,'spire','frost','drake',1.38,29],
  ['blossom','Petalvale',0x8caf79,0xe89caf,'willow','moon','hare',1.12,7],
- ['steppe','Windsteppe',0xb3a46b,0x777e44,'heath','food','owl',1.16,9]
+ ['steppe','Windsteppe',0xb3a46b,0x777e44,'heath','food','owl',1.16,9],
+ ['eldoria','Eldoria',0xa2b9ae,0x77bcbf,'ruin','silver','wisp',1.2,14]
 ]
 
 // Coordinate warping creates contiguous districts rather than random individual cells.
@@ -37,7 +39,7 @@ export function atlasBiome(x,z,seed,biomes){
  const u=floor((x+38*sin(z/113)+24*cos(x/83))/128)
  const v=floor((z+38*cos(x/119)+24*sin(z/89))/128)
  // Greenhaven and Crystal Valley keep their original geography.
- const n=floor(spatialHash(u,v,seed^0x2a19d)*(biomes.length-2))
+ const n=floor(spatialHash(u,v,seed^0x2a19d)*(biomes.length-3))
  return biomes[n===0?1:n+2]
 }
 export function roadDistance(x,z){
