@@ -188,11 +188,12 @@ export function chunkCollision(i,j,seed=baseSeed,weather='Sonne'){
 }
 
 
-export function wilds({scene,village,s,low,weather}){
+export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  const w=s.wilds,seed=w.seed,height=landscape(village,seed)
  const cells=new Map(),paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const water=new T.MeshStandardMaterial({color:0x42c5ca,roughness:.18})
  const amber=new T.Color(0xdac394),sky=new T.Color(0xb4e3e3)
+ const winterTint=new T.Color(0xdbeaf0),autumnTint=new T.Color(0xb89c62)
  const forms={box:new T.BoxGeometry(),stone:new T.DodecahedronGeometry(1),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
  const temp=new T.Object3D()
  function load(i,j){
@@ -209,13 +210,15 @@ export function wilds({scene,village,s,low,weather}){
    for(let n=0;n<pos.count;n++){
     const x=pos.getX(n),z=pos.getZ(n),y=height(x,z)
     pos.setY(n,y)
-    const col=new T.Color(biomeAt(x,z,seed).ground)
+    const vertexBiome=biomeAt(x,z,seed),col=new T.Color(vertexBiome.ground)
     // Blend nearby palettes across district boundaries; shared seam vertices
     // sample the same world coordinates regardless of the owning cell.
     if(max(abs(x),abs(z))>=176){
      col.lerp(new T.Color(biomeAt(x-5,z-5,seed).ground),.18)
      col.lerp(new T.Color(biomeAt(x+5,z+5,seed).ground),.18)
     }
+    if(snow&&!['sun','dunes','dragon','coast'].includes(vertexBiome.id))col.lerp(winterTint,.25)
+    else if(autumn&&['oak','redwood','willow','heath'].includes(vertexBiome.shape))col.lerp(autumnTint,.18)
     col.lerp(amber,1-smooth(1.2,2.4,road(x,z))).lerp(sky,1-smooth(1,2.4,y))
     col.multiplyScalar(.81+.2*hash(x*10,z*10,seed)+.12*sin(.35*x+.22*z))
     colors.push(col.r,col.g,col.b)
@@ -417,11 +420,11 @@ export function wilds({scene,village,s,low,weather}){
  veil.position.set(98,13,10);scene.add(veil)
  let last='',foes=[],spots=[],strength=w.open?0:1
  const radius=low?2:3,budget=low?2:3,collisionCache=new Map()
- let order=[],pending=0,lastLoaded=0
+ let order=[],pending=0,lastLoaded=0,lastLoadMs=0,maxChunkMs=0
  function stream(player){
   const u=round(player.x/32),v=round(player.z/32),key=u+','+v+','+w.open
   let changed=last!==key
-  lastLoaded=0
+  lastLoaded=0;lastLoadMs=0
   if(changed){
    last=key
    order=chunkOrder(u,v,radius)
@@ -441,7 +444,10 @@ export function wilds({scene,village,s,low,weather}){
    if(cells.has(p.id))continue
    if(p.d>1&&extra>=budget)continue
    if(p.d>1)extra++
+   const start=performance.now()
    cells.set(p.id,load(p.i,p.j));lastLoaded++;changed=true
+   const ms=performance.now()-start
+   lastLoadMs+=ms;maxChunkMs=max(maxChunkMs,ms)
   }
   pending=order.length-cells.size
   if(!changed)return false
@@ -475,6 +481,21 @@ export function wilds({scene,village,s,low,weather}){
    if(collision(a,b).some(p=>abs(x-p.x)<p.r+.22&&abs(z-p.z)<p.r+.22))return false
   return true
  }
+ // Additive world-only spawn resolver; the field must still check its own
+ // village/NPC collision list before accepting a candidate.
+ function safeSpawn(x,z){
+  if(!Number.isFinite(x)||!Number.isFinite(z))return null
+  if(!w.open)x=min(x,95)
+  const local=(a,b)=>inside(a,b)?{x:a,y:height(a,b),z:b}:null
+  const exact=local(x,z);if(exact)return exact
+  for(const d of [1,2,4,6,9,12,16])for(let n=0;n<16;n++){
+   const a=n*PI/8,p=local(x+d*cos(a),z+d*sin(a));if(p)return p
+  }
+  const targets=[[96*round(x/96),z],[x,10+96*round((z-10)/96)]]
+  targets.sort(([a,b],[c,d])=>hypot(a-x,b-z)-hypot(c-x,d-z))
+  for(const [a,b] of targets){const p=local(a,b);if(p)return p}
+  return null
+ }
  function update(t,dt,player){
   village.update(t,dt,player)
   if(w.open)strength=max(0,strength-dt*.72)
@@ -490,6 +511,6 @@ export function wilds({scene,village,s,low,weather}){
    if(item.children.length===4)item.children[3].position.y=1.83+.18*sin(2*t)
   }
  }
- return {height,inside,update,stream,get sites(){return spots},get foes(){return foes},
-  get streaming(){return {active:cells.size,pending,lastLoaded,radius,budget,collisionCache:collisionCache.size}}}
+ return {height,inside,safeSpawn,update,stream,get sites(){return spots},get foes(){return foes},
+  get streaming(){return {active:cells.size,pending,lastLoaded,lastLoadMs,maxChunkMs,radius,budget,collisionCache:collisionCache.size}}}
 }
