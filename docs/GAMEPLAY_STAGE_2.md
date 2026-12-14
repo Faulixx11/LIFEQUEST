@@ -1,6 +1,6 @@
 # GAMEPLAY #20 – Etappe 2: Orvyn und Begleiter-Wegmarken
 
-Basis: main 0350a17. G3/G5/G6 Teilpaket; G1–G6 noch nicht insgesamt abgenommen.
+Basis: main 0350a17. G1/G2/G3/G5/G6 Teilpaket; G1–G6 noch nicht insgesamt abgenommen.
 
 ## Spielbare Verbesserungen im Gameplay-Modul
 
@@ -8,6 +8,17 @@ Basis: main 0350a17. G3/G5/G6 Teilpaket; G1–G6 noch nicht insgesamt abgenommen
 - Drei Phasen bei den vorhandenen HP-Schwellen (68/31 %), mit verschieden geformten, gefärbten und textlich benannten Warnflächen: Spiegelring, Kartenfelder, Sternbild. Die erste Phase hat einen freien Innenbereich, spätere Lichtfelder bleiben getrennt. Bestehende Klassen-/Schwierigkeitslogik, Öffnungsfenster und Ausweichmöglichkeiten bleiben gültig.
 - Bestehende sechs Spur-Begleiter erzeugen jetzt eine mitwandernde Wegmarke (bis 18 s) statt nur eines kurzen Pulses. Distanz und Richtung relativ zur Blickrichtung des Avatars sind zusätzlich im Status vorhanden. Die Marke verschwindet beim Annähern, Unload, Begleiterwechsel, Beginn einer Prüfung oder Ablauf. Keine automatische Sichtung, kein Fund, kein Bonus.
 - Optionale Fundstellenführung ist tatsächlich im battle-Modul implementiert und per übergebenem Provider ausführbar; die veröffentlichte Welt übergibt den Provider noch nicht. Keine zweite Weltgenerierung oder parallele Sammlungsverwaltung.
+
+## Erweiterte Feldforschung
+
+- Alle acht älteren Feldwesen (Knospenspringer, Flimmerfalter, Runenkoloss, Mondhüpfer, Sternkauz, Azursegler, Klippenknirps, Glutkamm) erhalten eigene Klima-/Tageszeit-Routinen und Ruheanimationen. Zusammen mit den zwölf Katalogwesen existieren damit 20 Feldprofile. Sylvar bleibt unverändert eine verpflichtende virtuelle Prüfung für seinen Story-Fortschritt.
+- Legacy-Wesen können außerhalb von Dungeons friedlich beobachtet und anschließend verbündet werden. Der Beobachtungsbereich beginnt 0,4 m außerhalb des bestehenden Begegnungsradius; die alten Tutorial- und Kampagnenradien bleiben unangetastet. Beim Beobachten hält das Feldwesen seine Position und wendet sich dem Avatar zu. Idle-Bewegung überschreitet nicht absichtlich den Begegnungsradius.
+- Bereits durch Prüfungen erforschte Arten können später zusätzlich eine Feldnotiz erhalten. Ein erfolgreich gewirkter Zauber unterbricht die laufende Beobachtung. Die neue Forschung vergibt keine Spieler-XP, Gegenstände oder Kampagnenfortschritte.
+- Erstmalige Beobachtung einer anderen Art stärkt den aktiven Begleiter um einen Resonanzpunkt. Dieselbe Art zählt nur einmal, auch nach Unload und JSON-Reload. Die bestehenden Stufengrenzen und die bisherige Resonanzvergabe für Prüfungen bleiben unverändert. Dies ist eine begrenzte alternative Bindungsaktivität, kein neuer Wirtschaftskreislauf.
+- Die acht Legacy-Begleiter erhalten Spurensinn- oder Ruhefeld-Rollen; Bestiarium zeigt konkrete Abstände und Zeiten. `fauna.observed` und `fieldNotes` akzeptieren jetzt die 20 Feldarten; keine Save-Version-Änderung, kein neuer Schlüssel.
+
+- Begleitermodelle reagieren nun auf die tatsächliche Bewegung ihrer vorhandenen Follow-Position: Folgen, Ruhehaltung und kurze Resonanzanimation bei Bindungsfortschritt. Pausierte Spielzeit stoppt die Reaktion; Teleports lösen keine falsche Laufanimation aus. Keine neue Eingabe oder Änderung an der Bewegungsengine.
+- Ein fehlerhafter optionaler Fundstellen-Provider wird ohne Guide behandelt, statt die Spielsimulation abzubrechen.
 
 ## CAMPAIGN / CEO: Orvyn
 
@@ -27,7 +38,7 @@ TRAVERSAL bleibt Besitzer von Reiten/Gleiten/Wasserreise. Diese Etappe implement
 
 ## Überprüfung
 
-`tests/gameplay-guidance.test.js`: eigenständige Orvyn-Geometrie und Phasen, realer battle-Lauf mit temporär registriertem Eldoria-Kapitel und tatsächlicher Kampagnenabschlussfunktion, Reload und Einmaligkeit; Wegmarken verfolgen/unloaden, Fundstellenfilter und live übergebener read-only Provider. Bestehende Regressionstests bleiben unverändert.
+`tests/gameplay-guidance.test.js`: eigenständige Orvyn-Geometrie und Phasen, realer battle-Lauf mit temporär registriertem Eldoria-Kapitel und tatsächlicher Kampagnenabschlussfunktion, Reload und Einmaligkeit; Wegmarken verfolgen/unloaden, Fundstellenfilter und live übergebener read-only Provider. Zusätzlich `tests/gameplay-legacy-research.test.js`: acht Legacy-Pakte, alte Begegnungsradien, einmalige friedliche Bindungsresonanz nach Reload, Zauberunterbrechung und Ruhepose. Bestehende Regressionstests bleiben unverändert.
 
 Vor Merge vollständiges npm test/build sowie CEO-Abnahme. Browser-/Touch, tatsächliche Übersichtlichkeit und Balance der drei Phasen in der Kameraansicht sind noch praktisch zu prüfen.
 
@@ -35,4 +46,4 @@ Vor Merge vollständiges npm test/build sowie CEO-Abnahme. Browser-/Touch, tats�
 
 1. CEO/CAMPAIGN: Orvyn-Handoff in Eldoria testen und Kapitel erst nach allen Abnahmen registrieren.
 2. CEO/WORLD: echten Fundstellen-Provider anbinden, erreichbare Kategorien/Sperren prüfen; COLLECTION über Verwendung bestehender IDs informieren.
-3. GAMEPLAY: Feldforschung und individuelle Routinen für ältere Paktwesen, bessere animierte Begleiterreaktionen und verständliche nicht-grafische Begegnungsrückmeldungen. Neue Arten erst nach tatsächlichem Regionalbedarf.
+3. GAMEPLAY: bessere animierte Begleiterreaktionen und eine praktisch überprüfte regionale Begegnungsqualität und verständliche nicht-grafische Begegnungsrückmeldungen. Neue Arten erst nach tatsächlichem Regionalbedarf.
