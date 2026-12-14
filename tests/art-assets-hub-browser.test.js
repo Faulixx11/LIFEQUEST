@@ -16,7 +16,7 @@ test('standalone hub review bundles offline without touching the game build',asy
   assert.doesNotMatch(html,/<script[^>]+src=/i);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
-test('Chromium WebGL smoke: all hubs, both details and both versions at desktop/portrait sizes',
+test('Chromium WebGL smoke: visible before/after differences for all hubs at desktop/portrait sizes',
  {skip:chrome?false:'No Chromium/Chrome executable installed',timeout:60000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'aetheria-webgl-'));
  try{
@@ -29,5 +29,7 @@ test('Chromium WebGL smoke: all hubs, both details and both versions at desktop/
   const body=result.stdout.match(/<body[^>]*>/)?.[0]??'';
   assert.match(body,/data-review-ready="true"/,result.stderr?.slice(-3000));
   assert.match(body,/data-review-check="24"/);assert.match(body,/data-min-calls="[1-9][0-9]*"/);
+  assert.match(body,/data-pixel-pairs="12"/);assert.match(body,/data-min-colors="(?:[6-9]|[1-9][0-9]+)"/);
+  const metric=body.match(/data-min-colors="(\d+)"/);console.log('WebGL verified 24 frames, 12 visible comparison pairs; minimum quantized colors: '+metric[1]);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
