@@ -235,7 +235,7 @@ export function grandPage(page,arg,api) {
     const expeditionAct=['I','II','III','IV','V','VI','VII','VIII','IX','X'][path.length]??String(path.length+1)
     panel('Mein Abenteuerpfad',
       constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
-        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Erlebnisse','reality')),'accent') +
+        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Reisebriefe','chapterDispatchJournal'),nav('Erlebnisse','reality')),'accent') +
       path.map(a=>card('<h3>' + (a.done ? '✓ ' : a === now ? '◉ ' : '○ ') + a.title + ' · ' + a.region + '</h3>' +
         (a.done ? '' : '<div style="border-left:3px solid #e4b54d;padding-left:12px">' +
           a.stages.map(([done,text])=>'<p>' + (done ? '✓ ' : '◇ ') + text + '</p>').join('') + '</div>') +

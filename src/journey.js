@@ -1,5 +1,6 @@
 import { sealPuzzle } from './seal-puzzle.js'
 import {restorations,normalizeRestoration,restorationAvailable,restorationPage} from './chapter-restoration.js'
+import {dispatches,normalizeDispatch,dispatchLinks,dispatchPage} from './chapter-dispatches.js'
 // Persistent chapter state is independent of the scene and of repeat encounters.
 export const chapters = [
   {
@@ -127,7 +128,8 @@ export function initJourney(s) {
       won: raw?.won === true,
       key: raw?.key === true,
       secret: raw?.secret === true,
-      ...(Object.hasOwn(restorations,c.id)?{restoration:normalizeRestoration(c.id,raw?.restoration)}:{})
+      ...(Object.hasOwn(restorations,c.id)?{restoration:normalizeRestoration(c.id,raw?.restoration)}:{}),
+      ...(Object.hasOwn(dispatches,c.id)?{dispatch:normalizeDispatch(c.id,raw?.dispatch)}:{})
     }
   }
   const c = chapterAt(s.zone)
@@ -158,6 +160,8 @@ export function regionsButton({ nav }) {
 export function journeyPage(page, arg, api, travel) {
   const { s, panel, btn, card, nav, row, save, close, toast } = api
   const c = chapterAt(s.zone)
+  if(page==='chapterDispatchJournal')return dispatchPage('journal',api)
+  if(page==='chapterDispatch')return dispatchPage(arg,api)
   if (page === 'regions') {
     const routes = chapters.map((next) => {
       const progress = s.journey[next.id]
@@ -190,7 +194,7 @@ export function journeyPage(page, arg, api, travel) {
           ),
       ) +
         routes.join('') +
-        nav('Abenteuerpfad', 'grand'),
+        row(nav('Reisebriefe','chapterDispatchJournal'),nav('Abenteuerpfad', 'grand')),
     )
     return true
   }
@@ -215,6 +219,7 @@ export function journeyPage(page, arg, api, travel) {
         c.npc + ' · ' + c.role,
         card(j.won ? c.ending : c.story) +
           card(c.route) +
+          (!dungeon?dispatchLinks(s,nav):'') +
           nav('Kartografenauftrag','fieldwork',c.id) +
           (restorationAvailable(s,c.id)?nav('Archäologie · '+restorations[c.id].title,'chapterRestoration'):!dungeon&&Object.hasOwn(restorations,c.id)?card('Archäologie: Sprich mit '+c.npc+' und untersuche beide Wegzeichen.'):'') +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
@@ -290,7 +295,7 @@ export function journeyPage(page, arg, api, travel) {
         card(c.ending) +
           card(arg ? c.item + ' · +60 XP · +15 Essenz · +25 Schatzpunkte' : 'Wiederholung abgeschlossen') +
           regionsButton(api) +
-          row(nav('Ausrüstung', 'gear'), back),
+          row(nav('Reisebriefe','chapterDispatchJournal'),nav('Ausrüstung', 'gear'), back),
       )
       break
     default:
