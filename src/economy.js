@@ -1,3 +1,4 @@
+import {training,trainingFlags,trainingCapacity,trainingStatus,claimTraining} from './rpg-training.js'
 import {marketFlags,supplyStatus,resourceSources,forestKeyReady,unlockForestKey} from './rpg-supply.js'
 import {progress} from './archive.js'
 import {surveys,surveyed,surveyHint} from './rpg-surveys.js'
@@ -22,7 +23,7 @@ const artifacts={
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id),...marketFlags].map(id=>[id,false]))}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id),...marketFlags,...trainingFlags].map(id=>[id,false]))}})){
   const obj=s[key]??={}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
@@ -102,6 +103,7 @@ export function transact(s,action,id,region){
  const v=s.survival,a=s.artifacts
  let cost={},reward={},effect={},flag=null,gear=null,xp=0,treasure=0
  if(action==='forestKey')return unlockForestKey(s)
+ if(action==='training')return claimTraining(s,id)
  if(action==='buy'||action==='sell'){
   const price=Object.hasOwn(goods,id)&&goods[id][1]
   if(!price)return false
@@ -224,6 +226,12 @@ export function economyPage(page,arg,api){
    if(id==='eldoria_chart'&&!s.journey?.eldoria)continue
    const done=s.artifacts['discovery_'+id]
    html+=card('<h4>'+name+'</h4><p>'+goal+'</p><small>'+xp+' XP · '+points+' Schatzpunkte · '+list(loot)+'</small>'+(done?'<p>✓ Erhalten</p>':ready(s)?button('Entdeckungsbeute erhalten','discovery',id):'<p>Noch zu entdecken</p>'))
+  }
+  const capacity=trainingCapacity(s)
+  html+=card('<h3>Abenteuer-Ausbildung · Kampftalente</h3><p>Erhalte dieselben Talentpunkte durch virtuelle Erkundung, Kapitel und Expeditionen. Reale Erlebnisse sind eine freiwillige Alternative. Insgesamt sind 12 Punkte möglich; bereits gelernte Talente zählen mit.</p><p>'+ (capacity===null?'Talentstand nicht verfügbar':capacity+' weitere Punkte möglich')+'</p>'+nav('Talentpfade öffnen','skills'))
+  for(const id of Object.keys(training)){
+   const t=trainingStatus(s,id)
+   html+=card('<h4>'+t.name+'</h4><p>'+t.goal+'</p><small>Bis zu '+t.points+' Talentpunkte</small>'+(t.done?'<p>✓ Erhalten</p>':!t.ready?'<p>Noch zu entdecken</p>':!t.award?'<p>Alle Talentpunkte bereits verfügbar.</p>':button('+'+t.award+' Talentpunkte erhalten','training',id)))
   }
   html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
   for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
