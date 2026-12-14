@@ -1,5 +1,6 @@
 // Deterministic local wildlife routines. No spawns, rewards or wall-clock
 // dependencies in the sampler; the scene resolves its selected environment once.
+import {socialLabels} from './wildlife-social.js'
 const profiles={
   mossbell:['day','Regen',1.8,1.05,14,.34,'forage','curious'],
   briarfox:['dusk','Sonne',3.3,1.6,17,.29,'trail','skittish'],
@@ -15,7 +16,21 @@ const profiles={
   reedshield:['day','Regen',1.15,.52,23,.5,'forage','sentinel']
 }
 export const routineIds=Object.keys(profiles)
-export const routineLabels={forage:'Sammelt Licht',trail:'Folgt einer Spur',watch:'Hält Wache',flutter:'Flattert',patrol:'Erkundet sein Revier',circle:'Zieht Kreise',drift:'Schwebt',bloom:'Öffnet seine Blüte',rest:'Ruht',alert:'Aufmerksam'}
+// Legacy encounter ranges and story IDs stay unchanged; only idle routines
+// and the optional, non-combat research band are added.
+const legacyProfiles={
+  slime:['day','Regen',1.45,.95,13,.29,'forage','curious',3.2,'calm'],
+  wisp:['night','Sonne',2.2,1.3,15,.3,'flutter','orbit',3.4,'scout'],
+  golem:['day','Sonne',.8,.46,24,.58,'watch','sentinel',3.8,'calm'],
+  hare:['dusk','Sonne',2.7,1.6,14,.32,'trail','skittish',3.2,'scout'],
+  owl:['night','Schnee',2.8,1.24,18,.38,'circle','orbit',3.6,'scout'],
+  ray:['dusk','Regen',2.5,1.16,19,.28,'drift','orbit',3.5,'scout'],
+  crab:['day','Regen',1.35,.67,21,.43,'patrol','sentinel',3.7,'calm'],
+  drake:['day','Sonne',2.35,1.1,22,.39,'patrol','territorial',4,'calm']
+}
+export const legacyRoutineIds=Object.keys(legacyProfiles)
+export const researchIds=[...routineIds,...legacyRoutineIds]
+export const routineLabels={forage:'Sammelt Licht',trail:'Folgt einer Spur',watch:'Hält Wache',flutter:'Flattert',patrol:'Erkundet sein Revier',circle:'Zieht Kreise',drift:'Schwebt',bloom:'Öffnet seine Blüte',rest:'Ruht',alert:'Aufmerksam',...socialLabels}
 const {sin,cos,PI,hypot}=Math
 const TAU=2*PI
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -28,10 +43,22 @@ export function ecologyEnvironment(s,now=new Date()){
   return {day:day==='Nacht'?'night':day==='Abend'?'dusk':'day',weather:weather||'Sonne'}
 }
 export function ecologyProfile(id){
-  const p=profiles[id]
+  const p=Object.hasOwn(profiles,id)?profiles[id]:Object.hasOwn(legacyProfiles,id)?legacyProfiles[id]:null
   if(!p)return null
-  const [preferred,weather,radius,speed,cycle,restFraction,activity,behavior]=p
-  return {preferred,weather,radius,speed,cycle,restFraction,activity,behavior}
+  const [preferred,weather,radius,speed,cycle,restFraction,activity,behavior,observe,exploration]=p
+  return {preferred,weather,radius,speed,cycle,restFraction,activity,behavior,observe,exploration}
+}
+// The old species still trigger encounters at their original reach. Give
+// research a band beyond that range rather than altering the tutorial.
+export function researchWindow(id,k,bond){
+  const p=ecologyProfile(id)
+  if(!p)return null
+  const scout=bond?.exploration==='scout',calm=bond?.exploration==='calm'
+  if(Object.hasOwn(legacyProfiles,id))return {
+    min:k.reach+.4,range:Math.min(11.9,k.reach+2.8+(scout?1.5:0)),
+    seconds:Math.max(1.5,p.observe-(calm?.85:0))
+  }
+  return {min:k.behavior==='territorial'?5.2:3.2,range:scout?11:8,seconds:Math.max(1.5,k.observe-(calm?.85:0))}
 }
 export function routineSample(id,{time=0,seed=86603,home,player,position=home,environment={day:'day',weather:'Sonne'}}){
   const p=ecologyProfile(id)
@@ -84,7 +111,7 @@ export function normalizeFieldNotes(raw,observed){
   const out={}
   for(const id of observed){
     const n=raw?.[id]
-    if(!profiles[id]||!n||typeof n!=='object')continue
+    if(!researchIds.includes(id)||!n||typeof n!=='object')continue
     if(!Object.hasOwn(routineLabels,n.activity)||!['day','dusk','night'].includes(n.day)||!['Sonne','Regen','Schnee','Nebel','Sturm'].includes(n.weather))continue
     if(typeof n.habitat!=='string'||!/^[a-z]{1,24}$/.test(n.habitat))continue
     out[id]={activity:n.activity,day:n.day,weather:n.weather,habitat:n.habitat}

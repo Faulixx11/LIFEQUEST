@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {equipment,stats} from './reality.js'
 import {species,pactIds,creature,activeBond} from './battle.js'
-import {creatureCatalog,newPactIds,optionalBossIds} from './creature-catalog.js'
-import {normalizeFieldNotes,routineLabels,dayLabels,companionHint,ecologyProfile} from './creature-ecology.js'
+import {creatureCatalog,optionalBossIds} from './creature-catalog.js'
+import {normalizeFieldNotes,routineLabels,dayLabels,companionHint,ecologyProfile,researchIds,researchWindow} from './creature-ecology.js'
+import {socialDescription} from './wildlife-social.js'
 
 const notes={
   slime:['Greenhaven · Wiesen am Gasthof','In seinen Beeren schlummert der Frühling. Beim Hüpfen verteilt es Samen auf kahlen Wegen.'],
@@ -17,7 +18,7 @@ const notes={
 }
 for(const [id,k] of Object.entries(creatureCatalog))notes[id]=[k.place,k.story]
 const allIds=[...pactIds,...optionalBossIds]
-const behaviorLabels={curious:'Neugierig · nähert sich vorsichtig',skittish:'Scheu · hält Abstand',sentinel:'Wachsam · verteidigt seinen Standort',territorial:'Reviergebunden · Abstand ab 5,2 m',orbit:'Kreisend · zieht weite Bahnen'}
+const behaviorLabels={curious:'Neugierig · nähert sich vorsichtig',skittish:'Scheu · hält Abstand',sentinel:'Wachsam · verteidigt seinen Standort',territorial:'Reviergebunden · hält sein Gebiet',orbit:'Kreisend · zieht weite Bahnen'}
 const effects={focus:'verkürzt die Heilpause',ward:'schützt dich kurz und füllt Mana auf',renew:'gibt Lebensenergie und Ausdauer zurück',echo:'verstärkt Treffer auf offene Kerne',heal:'heilt dich',mana:'füllt Mana auf',shield:'schützt dich kurz',stamina:'gibt Ausdauer zurück',haste:'verkürzt die Frostpause',power:'verstärkt deinen Funken'}
 const key=id=>'aether_'+id
 
@@ -29,7 +30,7 @@ for(const id of pactIds){
 export function initFauna(s){
   const old=s.fauna,sight=Array.isArray(old?.seen)?old.seen:[]
   s.bestiary??=[]
-  const observed=newPactIds.filter(id=>Array.isArray(old?.observed)&&old.observed.includes(id))
+  const observed=researchIds.filter(id=>Array.isArray(old?.observed)&&old.observed.includes(id))
   const seen=allIds.filter(id=>sight.includes(id)||s.bestiary.includes(id)||observed.includes(id))
   const bonds={}
   for(const id of pactIds){
@@ -109,19 +110,20 @@ export function faunaPage(page,arg,api){
   let html=row(nav('Bestiarium','fauna',null,collection?'soft':''),nav('Begleiter','companions',null,collection?'':''))
   if(collection){
     const name=r.petNames?.[r.pet]||equipment[r.pet]?.[1]
-    html+=card('<small>AKTIV</small><h3>'+esc(name||'Allein unterwegs')+'</h3>Pro Prüfung wächst eure Resonanz. Ab Stufe 3 verändert sich seine Gestalt, neue Formen erreichen auf Stufe 5 ihre volle Resonanz. Pausen kosten nichts.'+row(nav('Namen & Schmiedebegleiter','pet'),nav('Bündnis schließen','fauna')))
+    html+=card('<small>AKTIV</small><h3>'+esc(name||'Allein unterwegs')+'</h3>Prüfungen und erstmalige Beobachtungen anderer Arten stärken eure Resonanz. Ab Stufe 3 verändert sich seine Gestalt, neue Formen erreichen auf Stufe 5 ihre volle Resonanz. Pausen kosten nichts.'+row(nav('Namen & Schmiedebegleiter','pet'),nav('Bündnis schließen','fauna')))
   }else{
-    html+=card('<b>'+f.seen.length+' / '+ids.length+' gesichtet · '+Object.keys(f.bonds).length+' verbündet</b><p>Bestehe die magische Prüfung oder beobachte neue Wesen einige Sekunden aus sicherem Abstand. Öffne danach ihr Runensiegel. Freie Wächter sind nicht verbündbar.</p>'+btn('Zielwahl · '+(r.aim==='facing'?'Blickrichtung':'Nächstes Wesen'),()=>{r.aim=r.aim==='facing'?'nearest':'facing';update()},'soft'))
+    html+=card('<b>'+f.seen.length+' / '+ids.length+' gesichtet · '+Object.keys(f.bonds).length+' verbündet</b><p>Bestehe die magische Prüfung oder beobachte Feldwesen aus sicherem Abstand. Erstmalige Beobachtungen anderer Arten stärken deinen aktiven Begleiter. Sylvar erfordert seine Prüfung; freie Wächter sind nicht verbündbar.</p>'+btn('Zielwahl · '+(r.aim==='facing'?'Blickrichtung':'Nächstes Wesen'),()=>{r.aim=r.aim==='facing'?'nearest':'facing';update()},'soft'))
   }
   if(id){
     const k=species[id],b=f.bonds[id],known=f.seen.includes(id),studied=s.bestiary.includes(id)||f.observed?.includes(id)
-    const note=f.fieldNotes?.[id],profile=ecologyProfile(id),hint=companionHint({id,level:b?.level??1})
+    const note=f.fieldNotes?.[id],profile=ecologyProfile(id),hint=companionHint({id,level:b?.level??1}),research=researchWindow(id,k,null)
+    const fmt=n=>String(Number(n.toFixed(1))).replace('.',',')
     const [place,story]=notes[id]
     const weak=k.affinity?(k.affinity[0]>k.affinity[1]?'Frost wirkt besonders gut.':k.affinity[1]>k.affinity[0]?'Funken wirken besonders gut.':'Beide Zauber wirken ähnlich.')+(k.guard?' Der Runenmantel wird nach dem Zauber durchlässig.':''):['Feuer','Blatt'].includes(k.element)?'Frost wirkt besonders gut.':['Wasser','Licht'].includes(k.element)?'Nutze Funken statt Frost.':'Triff den offenen Kern nach seinem Zauber.'
     const action=b?btn(r.pet===key(id)?'Pausieren':'Mitnehmen',()=>{r.pet=r.pet===key(id)?'':key(id);update()}):
       studied&&!k.bossTier?btn('Runensiegel öffnen · Verbünden',()=>{if(recruit(s,id)){sound('reward');toast(k.name+' begleitet dich.');refresh();go('companions',id)}}):''
     html+=card('<small>'+stage(s,id)+' · '+place+'</small><h3>'+(known?k.name:'Unbekannte Spur')+'</h3>'+
-      (known?'<div id="aether-model" aria-label="3D-Modell zum Drehen" style="border-radius:16px;background:radial-gradient(ellipse,#395674,#10223c)"></div><small>Zum Drehen ziehen · Stufe '+k.level+' · '+k.element+'</small><p>'+story+' '+weak+'</p>'+(k.behavior?'<p>'+behaviorLabels[k.behavior]+(k.bossTier?'':' · Beobachtung: '+(k.behavior==='territorial'?'5,2–8':'3,2–8')+' m, '+k.observe+' s (ohne Begleiterbonus)')+'</p>':'')+(profile?'<p>Bevorzugt: '+dayLabels[profile.preferred]+' · '+profile.weather+'. Die Aktivität wechselt mit Wetter und Tageszeit.</p>':'')+(note?'<p><b>Feldnotiz:</b> '+routineLabels[note.activity]+' · '+dayLabels[note.day]+' · '+note.weather+' · '+note.habitat+'</p>':'')+(hint?'<p><b>'+hint.label+'</b> · Aktiver Begleiter zeigt unentdeckte Wesen im Umkreis von '+hint.range+' m mit einem Signal an.</p>':'')+(k.bossTier?'<b>'+ (k.bossTier==='major'?'Großer Weltwächter':'Mini-Boss')+'</b><p>Drei Prüfungsphasen · kein Bündnis.</p>':'<b>'+k.ability+'</b> '+effects[k.effect]+' bei jedem dritten Funken. +'+Math.round((k.multiplier-1)*100)+' % '+(k.perk==='jump'?'Sprungkraft':'Tempo')+'<p>Ab Stufe 3 · '+k.form+'</p>'+(k.exploration?'<p>'+ (k.exploration==='scout'?'Spurensinn · Beobachtung aus größerer Entfernung.':'Ruhefeld · Verkürzt Beobachtungen.')+'</p>':'')):'<p>Suche hier nach einem Wesen des Elements '+k.element+'.</p>')+
+      (known?'<div id="aether-model" aria-label="3D-Modell zum Drehen" style="border-radius:16px;background:radial-gradient(ellipse,#395674,#10223c)"></div><small>Zum Drehen ziehen · Stufe '+k.level+' · '+k.element+'</small><p>'+story+' '+weak+'</p>'+(profile||k.behavior?'<p>'+behaviorLabels[profile?.behavior??k.behavior]+(research?' · Beobachtung: '+fmt(research.min)+'–'+fmt(research.range)+' m, '+fmt(research.seconds)+' s (ohne Begleiterbonus)':'')+'</p>':'')+(profile?'<p>Bevorzugt: '+dayLabels[profile.preferred]+' · '+profile.weather+'. Die Aktivität wechselt mit Wetter und Tageszeit.</p>':'')+(socialDescription(id)?'<p><b>Sozialverhalten:</b> '+socialDescription(id)+'</p>':'')+(note?'<p><b>Feldnotiz:</b> '+routineLabels[note.activity]+' · '+dayLabels[note.day]+' · '+note.weather+' · '+note.habitat+'</p>':'')+(hint?'<p><b>'+hint.label+'</b> · Aktiver Begleiter zeigt unentdeckte Wesen im Umkreis von '+hint.range+' m mit einer bis zu 18 Sekunden sichtbaren Wegmarke an. Die Markierung endet beim Annähern, Wechsel des Begleiters oder Beginn einer Prüfung.</p>':'')+(k.bossTier?'<b>'+ (k.bossTier==='major'?'Großer Weltwächter':'Mini-Boss')+'</b><p>Drei Prüfungsphasen · kein Bündnis.</p>':'<b>'+k.ability+'</b> '+effects[k.effect]+' bei jedem dritten Funken. +'+Math.round((k.multiplier-1)*100)+' % '+(k.perk==='jump'?'Sprungkraft':'Tempo')+'<p>Ab Stufe 3 · '+k.form+'</p>'+(k.exploration?'<p>'+ (k.exploration==='scout'?'Spurensinn · Beobachtung aus größerer Entfernung.':'Ruhefeld · Verkürzt Beobachtungen.')+'</p>':'')):'<p>Suche hier nach einem Wesen des Elements '+k.element+'.</p>')+
       (b?'<p>Stufe '+b.level+(b.level===5?' · Maximum':' · '+b.xp+' / 2 Resonanz')+'</p>':'')+action,'accent')
   }
   html+=gr(...ids.map(i=>nav('<small>'+stage(s,i)+'</small><br>'+(f.seen.includes(i)?species[i].name:species[i].element+' · ?'),page,i,i===id?'tile':'soft tile')))
