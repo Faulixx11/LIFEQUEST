@@ -1,0 +1,7 @@
+# Combined audio validation branch – #39 / #54
+
+This branch is a non-release integration candidate, not an instruction to merge duplicate PRs. It combines exact source/test snapshots from #42, #48 and #52 on main 0350a177 and adds an optional audio-owned adapter (`src/audio/runtime.js`) plus combined regression tests. No central game files changed. The new adapter can be extracted after the three dependencies are integrated.
+
+INTEGRATION: create one runtime with the caller-owned AudioContext and live state. Call `unlockFromGesture()` directly from a user gesture and handle false without gating gameplay; then `play(type)` after successful actions. Call `setScene({region: biome.id,mood})` on scene/biome updates; `updateWorld(listener,emitters)` with active emitters at most every frame (adapter caps actual mixing at 10 Hz); `syncSettings()` after sound options change, `pauseScene()` before scene teardown, `dispose()` on application teardown. Score's volume refresh can take one beat. Do not separately instantiate the three controllers when using the adapter. Use no new save fields and no additional AudioContext.
+
+This verifies shared ownership, independent mute, rate limiting, gesture fallback, no deferred cue replay, scene reset and disposal with fake Web Audio. It does not verify audible rendering, actual caller integration, browser/touch/PWA, or overall game quality. See #54 for remaining acceptance.

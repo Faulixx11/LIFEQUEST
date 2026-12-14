@@ -1,7 +1,7 @@
 {
-  "release": "3.0.0",
-  "saveVersion": 4,
-  "baseline": "99555cc",
+  "release": "3.1.0",
+  "saveVersion": 5,
+  "baseline": "0350a17",
   "catalog": {
     "quests": 840,
     "categories": 33,
@@ -13,13 +13,15 @@
   "rpg": {
     "classes": 10,
     "talents": 12,
-    "sets": 7,
-    "recipes": 17,
+    "sets": 20,
+    "recipes": 29,
     "runes": 3,
     "chests": 9,
     "pets": 3,
     "levels": 150,
-    "originalGearIncludingPets": 30
+    "originalGearIncludingPets": 30,
+    "forgeBlueprints": 69,
+    "gearCatalog": 89
   },
   "world": [
     [
@@ -36,6 +38,11 @@
       "Stormpeak",
       "Himmelswarte",
       "Auron"
+    ],
+    [
+      "Eldoria",
+      "Spiegelarchiv",
+      "Orvyn"
     ]
   ],
   "tested": [
@@ -48,7 +55,13 @@
     "offlineReload",
     "bookNavigation",
     "gallery",
-    "v2MigrationFixture"
+    "v2MigrationFixture",
+    "continuousCoastalTravel",
+    "coastPeakEldoriaTraversal",
+    "touchMap",
+    "v5Migration",
+    "pairedTrial",
+    "uniqueTrialClaims"
   ],
   "partial": [
     "biomeDiversity",
@@ -62,14 +75,16 @@
   "planned": [
     "mounts",
     "distinctGuildHalls",
-    "photoBlobStore",
-    "continuousCoastalTravel"
+    "photoBlobStore"
   ],
   "telemetry": false,
-  "overworldBiomeTypes": 11,
+  "overworldBiomeTypes": 23,
   "miniBosses": 1,
-  "artifacts": 4,
-  "recruitableSpecies": 9,
+  "artifacts": 8,
+  "recruitableSpecies": 21,
   "expeditions": "turn-based 5x5",
-  "legacyHome": "export only"
+  "legacyHome": "export only",
+  "optionalBossSpecies": 3,
+  "roadTrials": 4,
+  "scenicTrails": 6
 }

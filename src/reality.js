@@ -12,7 +12,7 @@ const defaults=[
  ['school','Ganzer Schultag','Schule',100,1,'Schultag ohne einzeln gebuchte Unterrichtsstunde'],
  ['study','Lernen','Lernen',25,1,'Eine Lerneinheit in deinem Tempo',15],
  ['art','Kreatives Werk','Kreativität',45,4,'Eine eigene Idee umgesetzt'],
- ['rest','Zeit für mich','Erholung',40,0,'Eine erholsame Pause nach deinen Bedürfnissen'],
+ ['rest','Zeit für mich','Erholung',40,0,'Eine erholsame Pause nach deinen Bedürfnissen, etwa eine Trinkpause. Deine Figur bekommt Quellwasser.'],
  ['lesson','Unterrichtsstunde','Schule',20,1,'Eine einzelne Stunde statt eines ganzen Schultags',45],
  ['homework','Hausaufgaben','Schule',45,1,'Einen Abschnitt deiner Aufgaben bearbeitet',30],
  ['fr','Französisch','Sprachen',35,1,'In einer Übung gelesen, geschrieben oder gesprochen',20],
@@ -22,7 +22,7 @@ const defaults=[
  ['orchestra','Orchester','Musik',75,5,'Bei einer Probe oder einem Auftritt mitgemacht'],
  ['sport','Sport oder Gym','Bewegung',60,6,'Eine für dich passende Bewegungseinheit'],
  ['walk','Spaziergang','Natur',30,7,'Auf einem sicheren Weg frische Luft genossen'],
- ['cook','Kochen','Kochen',50,3,'Ein passendes Gericht mit bekannten Zutaten zubereitet'],
+ ['cook','Kochen','Kochen',50,3,'Ein passendes Gericht mit bekannten Zutaten zubereitet. Deine Figur bekommt Reisebrot.'],
  ['trip','Unternehmung','Entdeckung',60,8,'Einen Ausflug oder Besuch erlebt'],
  ['project','Persönliches Projekt','Persönliche Projekte',45,4,'An deinem eigenen Vorhaben gearbeitet',30],
  ['meet','Freizeit mit Freunden','Freundschaften',40,3,'Zeit gemeinsam verbracht'],
@@ -142,6 +142,8 @@ export function grant(s,q){
  r.experiences++;r.essence+=gained;r.treasure+=tp
  r.materials.ore++;r.materials.thread++;r.materials[mat]+=2
  const msg=['+'+gained+' Essenz','+'+tp+' Schatzpunkte']
+ // The daily ledger checks duplicates and includes pack in its undo snapshot.
+ if(q.id==='routine-rest'&&Number.isSafeInteger(s.pack?.water)&&s.pack.water<Number.MAX_SAFE_INTEGER){s.pack.water++;msg.push('+1 Quellwasser')}
  if(q.permanent){
   const n=r.counts[q.id]=(r.counts[q.id]||0)+1
   if(milestones.includes(n)){r.essence+=3;msg.push('Meilenstein '+n+' · +3 Essenz')}
@@ -207,7 +209,7 @@ export function reality(page,arg,api){
  if(page==='reality'){
   const threshold=r.creative?3:5,n=r.experiences
   const next=chests.find(([cost])=>cost>r.treasure)
-  view('Dein Lebenspfad',badges()+card('<small>GREENHAVEN · DIE SPUR DES WÄCHTERS</small><h3>'+(r.key?'Der Waldtempel ist offen':'Ein Schlüssel aus Erinnerungen')+'</h3>'+bar(r.key?threshold:n,threshold)+(r.key?'<p>Deine Essenz hat das Siegel gelöst. Folge dem Weg nach Norden zum leuchtenden Tor. Der Schlüssel bleibt dir erhalten.</p>':'<p>Bestätige drei echte Erlebnisse, darunter ein kreatives Abenteuer. Alternativ zählen fünf beliebige Erlebnisse. Ohne Zeitlimit.</p><b>'+n+' erlebt · '+(r.creative?'Kreativer Funke entfacht':'Kreativer Funke fehlt')+'</b>')+row(nav('Dauerquests','daily',undefined,''),nav('Kreative Challenge','epic',0)))+
+  view('Dein Lebenspfad',badges()+card('<small>GREENHAVEN · DIE SPUR DES WÄCHTERS</small><h3>'+(r.key?'Der Waldtempel ist offen':'Ein Schlüssel aus Erinnerungen')+'</h3>'+bar(r.key?threshold:n,threshold)+(r.key?'<p>Deine Essenz hat das Siegel gelöst. Folge dem Weg nach Norden zum leuchtenden Tor. Der Schlüssel bleibt dir erhalten.</p>':'<p>Bestätige drei echte Erlebnisse, darunter ein kreatives Abenteuer. Alternativ zählen fünf beliebige Erlebnisse. Auch ganz im Spiel möglich, mit Sylvars Fragment und allen drei Schreinen.</p><b>'+n+' erlebt · '+(r.creative?'Kreativer Funke entfacht':'Kreativer Funke fehlt')+'</b>')+row(nav('Dauerquests','daily',undefined,''),nav('Kreative Challenge','epic',0)))+
   card('<h4>Dein nächster Schatz</h4>'+(next?bar(r.treasure,next[0])+'<p>Noch '+(next[0]-r.treasure)+' Schatzpunkte bis zur '+next[1]+'.</p>':'<p>Alle Truhen freigeschaltet.</p>')+nav('Belohnungen ansehen','vault'))+
   gr(...[['epic','Große Abenteuer'],['quests','Questbuch'],['generator','Ideen finden'],['week','Wochenplan'],['gear','Ausrüstung'],['skills','Talente'],['forge','Schmiede'],['pet','Begleiter']].map(([k,n])=>nav(n,k,undefined,'soft tile')))+'<small>Dein Fortschritt bleibt bestehen, auch wenn du eine Pause machst. Alle Bestätigungen sind freiwillig.</small>');return
  }
