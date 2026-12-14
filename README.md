@@ -1,4 +1,4 @@
-# LIFEQUEST · AETHERIA
+# LIFEQUEST · AETHERIA 3.1
 
 [In Greenhaven spielen](https://faulixx11.github.io/LIFEQUEST/) · [Aktivität ohne 3D eintragen](https://faulixx11.github.io/LIFEQUEST/#quick)
 
@@ -10,13 +10,25 @@ Ein deutschsprachiges Fantasy-Abenteuer für den Browser. Erlebnisse aus deinem 
 2. Öffne „+ Aktivität“. Erstelle zum Beispiel die Dauerquest „Eine Skizze zeichnen“. Bestätige sie erst, wenn du tatsächlich gezeichnet hast.
 3. Schau in deinen Verlauf und prüfe deine Belohnungen. In der Schatzkammer kannst du dir eine Belohnung aussuchen. Mit Materialien kannst du in der Schmiede Ausrüstung herstellen.
 4. Über Erinnerungen kannst du eine Notiz schreiben und sie in deiner Galerie ausstellen.
-5. Erkunde den Ostweg. M öffnet die Karte mit Koordinaten und den Bedingungen für das Kristalltor. Besiege Elyr im Waldtempel. Reise mit M weiter zur Silver Coast und sprich mit Nami. Nach Nerida wartet Stormpeak mit der Himmelswarte. Die beiden späteren Kapitel lassen sich durch Erlebnisse oder über die Suche nach je zwei Orten freischalten.
+5. Folge dem Ostweg zu Sylvar. Für den Waldschlüssel hast du die Wahl. Besuche die drei Schreine und befreie Sylvar oder sammle fünf eigene Erlebnisse. Mit einer kreativen Tätigkeit reichen drei. Öffne das Kristalltor und befreie Elyr.
+6. Mit **M** oder einem Tipp auf das Radar öffnest du die Karte. Wähle **Silver Coast** und **Zu Fuß weiter**. Der gelbe Punkt zeigt die Richtung zum nächsten Wegstück. Du kannst jederzeit ein anderes Ziel setzen oder es löschen. Nach dem ersten Besuch erreichst du freigeschaltete Orte auch über **Kapitel**.
+
+## Was dich draußen erwartet
+
+Vier Orte teilen eine zusammenhängende 3D-Welt. Die Landschaft entsteht abschnittsweise um dich herum. Die sechs gestrichelten Nebenwege sind Abkürzungen durch das Gelände. Die Karte zeigt die Hauptregionen, mit **Umgebung** folgst du dir auch jenseits der Übersicht. Bei versperrten Wegen hilft es, auf die nächste Straße zurückzugehen.
+
+Nami an der Küste, Iven in den Bergen und Maelis in Eldoria führen durch die Geschichte. Jeder Ort hat zwei Wegzeichen und einen eigenen Dungeon. Halte außerhalb der Orte Ausschau nach Aetherlings. Im Bestiarium kannst du passende Arten mit einem Runensiegel an dich binden. Ein Begleiter wird stärker und kann auf Funde aufmerksam machen.
+
+**Abenteuerbuch → Sternenstraße** öffnet nach Elyr die Übersicht der vier Lichter. Bezwinge zuerst die drei äußeren Prüfungen. Nach Orvyn öffnet der Spiegelkompass den Weg zum Sternenregenten. Jede Truhe gibt einmalig 80 Gold oder 12 Essenz. Die ersten drei Lichter geben je 10 % Reisetempo auf Straßen, das Finale erhöht den Gesamtbonus auf 50 %. Der Bonus pausiert im Kampf. Bei einem Rückzug über 28 m, einer Niederlage oder einem Neustart beginnt der aktuelle Versuch neu.
+
+„Zeit für mich“ bringt deiner Figur Quellwasser. „Kochen“ bringt Reisebrot. Dein eigenes Essen und Trinken wird weder gemessen noch bewertet. Nur die zurückgelegte Strecke und das Klima wirken auf die Vorräte der Figur. Tippe auf die Vorratsanzeige, um auch ohne Eintrag kostenlos zu rasten.
 
 ## Steuerung im Abenteuer
 
 | Taste | Aktion |
 |---|---|
 | WASD, Pfeile oder Bildschirm-Joystick | Bewegen |
+| Umschalt halten | Laufen beschleunigen |
 | F | Interagieren |
 | Leertaste | Springen |
 | M, J, C | Karte, Aufgaben, Kampagne |

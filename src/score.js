@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 // Original, synthesized regional music. The caller owns AudioContext and resume().
 const themes = {
  green:[62,69,74,76,69,66,64,69], 'Emerald Highlands':[67,71,74,79,78,74,71,69],
@@ -30,7 +31,8 @@ const regionNames=Object.freeze({
 })
 const regionTheme=name=>Object.hasOwn(regionNames,name)?regionNames[name]:ownTheme(name)?name:null
 export function scoreTheme(state,region){
- return state.zone==='green'?(regionTheme(region)??regionTheme(state.wilds?.currentName)??'green'):regionTheme(state.zone)??'green'
+ const place=currentPlace(state)
+ return place==='green'?(regionTheme(region)??regionTheme(state.wilds?.currentName)??'green'):regionTheme(place)??'green'
 }
 const moods=Object.freeze({
  travel:{transpose:0,volume:1,bass:4,rest:0,texture:'sine'},
@@ -108,7 +110,8 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
   if(!canPlay()){pause();return}
   const now=ctx.currentTime
   const rain=s.weather==='Regen'
-  const context=scene?.zone===s.zone?scene:null
+  const place=currentPlace(s)
+  const context=scene?.zone===s.zone&&scene?.place===place?scene:null
   const next=scoreTheme(s,context?.region)
   const mood=moods[scoreMood(s,context?.mood)]
   if(next!==region){region=next;step=0}
@@ -116,7 +119,7 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
   bus(air.gain,level(s.ambience)*(context?.spatialAmbience?.04:.15),now)
   if(level(s.ambience)>0)startWind()
   else stopWind(now)
-  tone.frequency.setTargetAtTime((rain?1900:s.zone==='coast'?920:s.zone==='peak'?640:420)+120*Math.cos(step*.5),now,.45)
+  tone.frequency.setTargetAtTime((rain?1900:place==='coast'?920:place==='peak'?640:420)+120*Math.cos(step*.5),now,.45)
   const melody=themes[region]
   if(level(s.music)>0){
    // Moods change orchestration at the next beat without resetting the regional melody.
@@ -138,7 +141,7 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
   // spatial ambience is active. Call on scene updates, never persist this object.
   setScene({region,mood,spatialAmbience=false}={}){
    if(disposed)return
-   scene={zone:s.zone,region:regionTheme(region),mood:Object.hasOwn(moods,mood)?mood:null,spatialAmbience:spatialAmbience===true}
+   scene={zone:s.zone,place:currentPlace(s),region:regionTheme(region),mood:Object.hasOwn(moods,mood)?mood:null,spatialAmbience:spatialAmbience===true}
   },
   dispose(){
    if(disposed)return

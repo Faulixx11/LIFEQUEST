@@ -1,11 +1,13 @@
 import {activeBond} from './battle.js'
-import {biomeAt,gateNeeds} from './wilds.js'
+import {chapterHubAt,biomeAt,gateNeeds} from './wilds.js'
 import {progress} from './archive.js'
 import {equipment} from './reality.js'
 import {chapters,regionName} from './journey.js'
 
 const pages=[
  ['grand','Meine Reise','Welt','Abenteuerpfad und Etappen'],
+ ['continent','Kontinent','Welt','Fußwege und eigene Ziele'],
+ ['trials','Sternenstraße','Welt','Prüfungen und Sternentruhen'],
  ['atlas','Weltatlas','Welt','Karte und Schnellreise'],
  ['campaign','Hauptgeschichte','Welt','Mission und nächste Ziele'],
  ['reality','Real-Life-Abenteuer','Alltag','Mein Leben und Erlebnisse'],
@@ -56,7 +58,7 @@ export function bookPage(page,arg,api){
  const gear=['weapon','armor','charm','rune'].map(k=>equipment[r[k]]).filter(Boolean)
  const target=$('objective')?.lastChild?.textContent||'Sprich mit Elara'
  const next=!s.wilds.open?'Crystal Valley · '+(gateNeeds(s).join(' + ')||'Barriere öffnen')
- :!s.boss?'Silver Coast · Besiege Elyr':!s.journey.coast.won?'Stormpeak · Besiege Nerida':!s.journey.peak.won?'Expeditionen · Besiege Auron':'Expeditionen verfügbar'
+ :!s.boss?'Silver Coast · Besiege Elyr':!s.journey.coast.won?'Stormpeak · Besiege Nerida':!s.journey.peak.won?'Eldoria · Besiege Auron':!s.journey.eldoria.won?'Spiegelarchiv · Besiege Orvyn':s.trials.won.includes('astra')?'Alle vier Lichter entzündet':'Sternenstraße · Finde die vier Lichter'
  const challenges=Object.entries(r.epics).filter(([id,a])=>!s.receipts['epic-'+id]&&Array.isArray(a)&&a.some(Boolean))
  const summary=(key,label,value)=>nav(`<span>${label}</span>${esc(value)}`,key,null,'folioLine')
  panel('Abenteuerbuch',`<main id="folio">
@@ -105,9 +107,11 @@ export function updateBookHUD(s,portrait,v,pos){
   const mana=$('mana')
   if(!mana)return
   if(pos&&s.zone==='green'){
-   const name=biomeAt(pos.x,pos.z,s.wilds.seed).name
-   if(liveRegion!==name){
+   const name=chapterHubAt(pos.x,pos.z)?.name??biomeAt(pos.x,pos.z,s.wilds.seed).name
+   if(liveRegion!==name||$('radar')?.querySelector('span')?.textContent!==name){
     liveRegion=name
+    const badge=document.querySelector("#radar span")
+    if(badge)badge.textContent=name
     $('objective').dataset.place=[name,s.time,s.weather].join(' · ')
    }
   }
