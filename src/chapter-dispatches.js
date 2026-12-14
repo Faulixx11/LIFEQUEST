@@ -75,11 +75,13 @@ export function dispatchLinks(s,nav){
   if(!x)continue
   if(s.zone===x.d.source&&(x.r.stage===0||x.r.stage===2||x.r.stage===3)||
      s.zone===x.d.target&&x.r.stage===1&&s.journey[x.d.target].met)
-   links.push(nav((x.r.stage===3?'✓ ':'✉ ')+x.d.title,'chapterDispatch',id))
+   links.push(nav((x.r.stage===3?'✓ ':'✉ ')+x.d.title,'chapterDispatch',{id,npc:true}))
  }
  return links.join('')
 }
-export function dispatchPage(id,api){
+export function dispatchPage(arg,api){
+ const id=typeof arg==='object'&&arg!==null?arg.id:arg
+ const npc=typeof arg==='object'&&arg?.npc===true
  const {s,panel,nav,card,btn,row,save,go,toast}=api
  if(id===null||id===undefined||id==='journal'){
   const states=Object.keys(dispatches).map(key=>dispatchState(s,key)).filter(Boolean)
@@ -94,19 +96,19 @@ export function dispatchPage(id,api){
  const {d,r,reply}=x
  const renderedStage=r.stage
  function play(action,choice){
-  if(r.stage!==renderedStage||s.journey[id]?.dispatch!==r)return
+  if(!npc||r.stage!==renderedStage||s.journey[id]?.dispatch!==r)return
   const result=dispatchAction(s,id,action,choice)
   if(!result)return
   save();if(result==='complete')toast?.('Reisebrief abgeschlossen · '+d.title)
-  go('chapterDispatch',id,true)
+  go('chapterDispatch',arg,true)
  }
  let content=card('<small>'+x.from+' → '+x.to+' → '+x.from+'</small><h3>'+d.title+'</h3><p>'+d.opening+'</p>')
- if(r.stage===0&&x.ready)content+=btn('Brief mitnehmen',()=>play('accept'),'full sun')
+ if(npc&&r.stage===0&&x.ready)content+=btn('Brief mitnehmen',()=>play('accept'),'full sun')
  if(r.stage>=1)content+=card(d.carry)
- if(r.stage===1&&x.ready)content+=card('<h3>'+x.toNPC+' hört dir zu</h3>')+row(...d.replies.map((a,i)=>btn(a.label,()=>play('deliver',i),'soft')))
+ if(npc&&r.stage===1&&x.ready)content+=card('<h3>'+x.toNPC+' hört dir zu</h3>')+row(...d.replies.map((a,i)=>btn(a.label,()=>play('deliver',i),'soft')))
  if(r.stage>=2)content+=card('<h3>Antwort von '+x.toNPC+'</h3><p>'+reply.text+'</p><p>'+reply.returnText+'</p>')
- if(r.stage===2&&x.ready)content+=btn('Antwort überbringen',()=>play('return'),'full sun')
+ if(npc&&r.stage===2&&x.ready)content+=btn('Antwort überbringen',()=>play('return'),'full sun')
  if(r.stage===3)content+=card('<h3>Abgeschlossen</h3><p>'+d.ending+'</p>')
- panel(d.title,content+card(x.next)+row(nav('Alle Reisebriefe','chapterDispatchJournal'),nav('Reisekarte','regions'),nav('Abenteuerpfad','grand')))
+ panel(d.title,content+card(x.next)+(!npc&&r.stage<3?card('Dies ist dein Journal. Öffne den Reisebrief im Gespräch mit der angegebenen Figur vor Ort, um die nächste Etappe zu spielen.'):'')+row(nav('Alle Reisebriefe','chapterDispatchJournal'),nav('Reisekarte','regions'),nav('Abenteuerpfad','grand')))
  return true
 }

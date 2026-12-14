@@ -93,7 +93,7 @@ export const eldoriaChapter = {
   sigils: ['Deutung','Erinnerung','Beobachtung'],
   order: [1,2,0],
   hint: 'Zuerst erinnern wir uns an die alte Karte. Dann prüfen wir, was tatsächlich vor uns liegt. Erst zuletzt deuten wir, was wir gesehen haben.',
-  technique: 'Achte auf Orvyns sichtbare Vorzeichen und weiche den markierten Flächen aus. Die endgültige Phasenbeschreibung folgt der freigegebenen Hütermechanik.',
+  technique: 'Spiegelring: in der Mitte oder außerhalb des Rings bleiben. Kartenfelder: die markierten Kreise verlassen. Sternbild: die Lücken zwischen den Lichtfeldern nutzen. Nach jeder Prüfung öffnet sich der Kern.',
   ending: 'Orvyn legt seine einzige Karte auf den Tisch. „Ich wollte verhindern, dass wir uns noch einmal verirren. Aber ich habe dabei alle anderen Wege ausgelöscht.“ Maelis zeichnet eine zweite Route daneben. Die Karten leuchten zugleich. Im Spiegelkompass erscheint eine Sternenspur, die zu den weiter entfernten Regionen führt. Eldoria öffnet seine Tore: Nicht eine einzige richtige Reise, sondern viele erreichbare Wege sind sein neues Versprechen.',
   foes: [['wisp',5,-3],['golem',-9,-6],['slime',-3,-14]],
 }

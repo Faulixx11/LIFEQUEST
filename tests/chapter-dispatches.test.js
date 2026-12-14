@@ -24,7 +24,7 @@ test('Travel letters require the actual regional story and registered destinatio
  assert.equal(dispatchAction(s,'coast','deliver',0),false)
  s.zone='peak'
  assert.equal(dispatchAction(s,'coast','deliver',2),false)
- assert.ok(dispatchLinks(s,(label,page,id)=>page+':'+id).includes('chapterDispatch:coast'))
+ assert.ok(dispatchLinks(s,(label,page,arg)=>page+':'+arg.id).includes('chapterDispatch:coast'))
  if(!chapters.includes(eldoriaChapter))assert.equal(dispatchState(s,'peak'),null)
 })
 test('Both branches are durable, can be paused and cannot duplicate or change the completed reply',()=>{
@@ -85,16 +85,19 @@ test('Existing NPC, regional map and grand journey links render the new story an
  const api={s,nav:(label,page,arg)=>{links.push({label,page,arg});return label},btn:(label,fn)=>{buttons.set(label,fn);return label},
   card:String,row:(...x)=>x.join(' '),panel:(title,body)=>{output=title+' '+body},save(){saves++},go(){},close(){},toast(){}}
  assert.ok(journeyPage('chapterNPC',null,api,()=>{}))
- assert.ok(links.some(l=>l.page==='chapterDispatch'&&l.arg==='coast'))
+ assert.ok(links.some(l=>l.page==='chapterDispatch'&&l.arg?.id==='coast'&&l.arg.npc===true))
  assert.ok(journeyPage('chapterDispatch','coast',api,()=>{}))
+ assert.ok(!buttons.has('Brief mitnehmen'))
+ assert.match(output,/Dies ist dein Journal/)
+ assert.ok(journeyPage('chapterDispatch',{id:'coast',npc:true},api,()=>{}))
  const accept=buttons.get('Brief mitnehmen')
  accept();accept();assert.equal(saves,1)
  s.zone='peak';s.journey.peak.met=true;buttons.clear()
- journeyPage('chapterDispatch','coast',api,()=>{})
+ journeyPage('chapterDispatch',{id:'coast',npc:true},api,()=>{})
  const deliver=buttons.get(dispatches.coast.replies[1].label)
  deliver();deliver();assert.equal(saves,2)
  s.zone='coast';buttons.clear()
- journeyPage('chapterDispatch','coast',api,()=>{})
+ journeyPage('chapterDispatch',{id:'coast',npc:true},api,()=>{})
  buttons.get('Antwort überbringen')();assert.equal(saves,3)
  journeyPage('chapterDispatchJournal',null,api,()=>{})
  assert.match(output,/Abgeschlossen/)
