@@ -33,7 +33,7 @@ for(const [familyIndex,[id,region,name,tier,a,b,focus]] of families.entries()){
    {[focus]:focus==='armorBonus'?1:focus==='vitality'?3+tier:1+tier}
   // A vitality-focused charm must not overwrite its own primary effect.
   if(index===2&&focus==='vitality')effect.vitality=12+3*tier
-  familyItems[key]=[slot,name+' · '+label,quality[tier]+' · '+region+'. Teil der '+name+'-Sammlung. '+(slot==='rune'?'Statischer Attributbonus.':''), 'Runenschmiede',effect]
+  familyItems[key]=[slot,name+' · '+label,quality[tier]+' · '+region+'. Teil der '+name+'-Sammlung. '+(slot==='rune'?'Statischer Attributbonus.':slot==='armor'&&['frost','peak'].includes(id)?'Schützt vor zusätzlichem Sättigungsverbrauch bei Frost.':slot==='armor'&&['sun','dragon'].includes(id)?'Schützt vor zusätzlichem Wasserverbrauch bei Hitze.':''), 'Runenschmiede',effect]
   familyBlueprints[key]=[8+9*tier+index*3,{[a]:tier*2+index,[b]:tier+1, ...((a!=='ore'&&b!=='ore')?{ore:1+tier}:{})}]
   ids.push(key)
  }
