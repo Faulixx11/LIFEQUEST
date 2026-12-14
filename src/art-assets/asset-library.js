@@ -80,7 +80,7 @@ export function createAssetLibrary({shadows=true}={}){
    batches.get(key).items.push({id:entry.id,matrix:entry.matrix.clone().multiply(transform)});
   }
   const group=new T.Group();group.name='aetheria:asset-batch';
-  const picking=new Map();let triangles=0,parts=0;
+  const picking=new WeakMap();let triangles=0,parts=0;
   for(const batch of batches.values()){
    const geo=geometry(batch.shape);
    const mesh=new T.InstancedMesh(geo,material(batch.color),batch.items.length);
