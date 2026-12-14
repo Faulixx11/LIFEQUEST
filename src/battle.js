@@ -5,6 +5,8 @@ import {biomeAt} from './wilds.js'
 import {creatureCatalog,newPactIds,habitatVariant,creaturePattern,fieldObservation} from './creature-catalog.js'
 import {buildCatalogModel} from './creature-models.js'
 import {ecologyEnvironment,routineSample,routineLabels,companionHint,hintText} from './creature-ecology.js'
+import {orvynStats,orvynPattern,orvynPhaseText,orvynTechnique,buildOrvyn} from './orvyn.js'
+import {siteSkill,chooseGuideSite,guideText} from './companion-guidance.js'
 
 // The groups in these models are rigid animation bones. Combine their coloured
 // surfaces once per bone so the antlers and individual leaves cost two draws.
@@ -119,6 +121,7 @@ function sculpt(bone,make){
 
 export function creature(parent,type,aspect){
   const root=group(parent)
+  if(type==='boss'&&aspect==='eldoria')return buildOrvyn(root,group,sculpt)
   if(Object.hasOwn(creatureCatalog,type))return buildCatalogModel(root,creatureCatalog[type],group,sculpt)
   const torso=group(root),head=group(torso)
   const sides=[-1,1],wings=[],arms=[],stones=[],pendants=[]
@@ -521,10 +524,11 @@ export function creature(parent,type,aspect){
   return {root,pose}
 }
 
-export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals}){
+export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals,nearbySites=()=>[]}){
   const root=group(scene),enemies=[],effects=[],resources=new Set()
   const environment=ecologyEnvironment(s),hinted=new Set(),streamed=new Map()
-  let hintCooldown=0
+  let hintCooldown=0,guide=null,sitePoll=0
+  const hintedSites=new Set()
   const cfg=()=>s.rpg||{},bonus=k=>+cfg()[k]||0,skill=k=>cfg().skills?.includes(k)
   const maxHealth=()=>100+bonus('vitality')+min(35,progress(s.xp||0).level-1)
   const durations=[.39,4,10,1.15],cooldowns=[0,0,0,0]
@@ -577,6 +581,61 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   particle(ball,aqua,1,cover,.18,true)
   for(let i=0;i<2;i++)particle(halo,aqua,1.024,cover,.87).rotation.x=i===0?PI*.5:.69
   cover.visible=false
+  function clearGuide(){
+    guide?.marker.removeFromParent()
+    guide=null
+  }
+  function beginGuide(bond,target,actor=null){
+    clearGuide()
+    const marker=group(root),ring=particle(halo,bond.tint,.72,marker,.85,true)
+    ring.rotation.x=-PI/2
+    const gem=particle(shard,bond.tint,.27,marker,.96)
+    gem.position.y=.6
+    guide={marker,ring,gem,bondId:bond.id,target,actor,remaining:18,range:(actor?companionHint(bond):siteSkill(bond)).range}
+    marker.position.set(target.x,height(target.x,target.z)+.75,target.z)
+  }
+  function updateGuide(dt){
+    const bond=activeBond(s)
+    if(dungeon||!bond||enemies.some(e=>e.active)){clearGuide();return}
+    if(guide){
+      const actor=guide.actor
+      if(bond.id!==guide.bondId||guide.remaining<=0||
+        actor&&(!enemies.includes(actor)||gated(actor)||actor.hp<=0)||
+        !actor&&s.wilds?.collected?.includes(guide.target.id)){
+        clearGuide()
+      }else{
+        if(actor){guide.target.x=actor.p.x;guide.target.z=actor.p.z}
+        const d=dist(player,guide.target)
+        if(d<3.2||d>guide.range+3||guide.marker.parent!==root)clearGuide()
+        else{
+          guide.remaining-=dt
+          guide.marker.position.set(guide.target.x,height(guide.target.x,guide.target.z)+1.8+.18*sin(clock*3),guide.target.z)
+          guide.gem.rotation.y=clock*2
+          guide.ring.scale.setScalar(.66+.12*sin(clock*2))
+        }
+      }
+    }
+    sitePoll=max(0,sitePoll-dt)
+    if(sitePoll>0||!siteSkill(bond))return
+    sitePoll=.5
+    if(guide?.actor)return
+    if(!guide&&hintCooldown>0)return
+    const sites=typeof nearbySites==='function'?nearbySites():[]
+    if(guide){
+      const found=chooseGuideSite(s,bond,player,Array.isArray(sites)?sites.filter(p=>p?.id===guide.target.id):[])
+      if(!found){clearGuide();return}
+      guide.target=found;return
+    }
+    const candidate=chooseGuideSite(s,bond,player,sites,hintedSites)
+    if(!candidate)return
+    hintedSites.add(candidate.id)
+    // Keep session memory bounded during very long journeys.
+    if(hintedSites.size>256)hintedSites.delete(hintedSites.values().next().value)
+    hintCooldown=5
+    beginGuide(bond,candidate)
+    toast(bond.name+' · '+siteSkill(bond).label+': '+guideText(player,candidate,hero.rotation.y))
+    sound('tap')
+  }
   function add(type,x,z,options={}){
     const {scale=1}=options
     if(off||!Object.hasOwn(species,type)||!Number.isFinite(x)||!Number.isFinite(z))return
@@ -588,7 +647,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       type=habitatVariant(type,(typeof options.biome==='string'?options.biome:biomeAt(x,z,seed).id),x,z,seed)
     }
     const model=creature(root,type,type==='boss'?chapter?.id:null),p=model.root.position
-    let k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45}:species[type]
+    let k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45,...(chapter.id==='eldoria'?orvynStats:{})}:species[type]
     const factor=clamp(Number(scale)||1,.7,3)
     const level=k.level??(chapter?.id==='peak'?13:chapter?10:7)
     k={...k,level:Math.max(1,Math.round(level*factor)),hp:Math.round(k.hp*factor),damage:Math.round(k.damage*Math.sqrt(factor))}
@@ -615,6 +674,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function remove(model){
     const e=enemies.find(m=>m.root===model)
     if(!e)return false
+    if(guide?.actor===e)clearGuide()
     endWind(e);enemies.splice(enemies.indexOf(e),1);e.hp=0
     if(e.slot!==null)streamed.delete(e.slot)
     release(model)
@@ -652,6 +712,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const at=e.p.clone();at.y+=e.k.h
     burst(at,ice?frost:exposed?amber:aqua,6,.63)
     if(!e.hp){
+      if(guide?.actor===e)clearGuide()
       endWind(e);enemies.splice(enemies.indexOf(e),1)
       if(e.slot!==null)streamed.delete(e.slot)
       burst(at,e.k.tint,isBoss(e.type)?38:17,isBoss(e.type)?4.2:1.55)
@@ -683,7 +744,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       if(phase>e.phase){
         e.phase=phase;e.lock=.66;e.opening=0;endWind(e)
         wave(e.p,amber,3.8,.58);burst(at,amber,19,2)
-        toast(e.k.bossTier?(e.k.name+' · Phase '+phase+' · '+creaturePattern(e.type,phase,0).warning):e.type==='mini'?(phase===2?'Sylvar ruft drei Mondlichter. Verlasse die Kreise.':'Vollmond · Im Ring bleibt die Mitte sicher.'):chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
+        toast(e.type==='boss'&&chapter?.id==='eldoria'?orvynPhaseText(phase)+' · '+orvynPattern(phase).warning:e.k.bossTier?(e.k.name+' · Phase '+phase+' · '+creaturePattern(e.type,phase,0).warning):e.type==='mini'?(phase===2?'Sylvar ruft drei Mondlichter. Verlasse die Kreise.':'Vollmond · Im Ring bleibt die Mitte sicher.'):chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
       }
     }
   }
@@ -809,7 +870,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   }
   function warn(e){
     const stag=e.type==='mini',boss=isBoss(e.type),turn=e.combo++,hard=bonus('difficulty')>=1.2,legend=bonus('difficulty')>=1.5
-    const custom=creaturePattern(e.type,e.phase,turn)
+    const custom=e.type==='boss'&&chapter?.id==='eldoria'?orvynPattern(e.phase,turn):creaturePattern(e.type,e.phase,turn)
     const tide=e.type==='boss'&&chapter?.id==='coast',storm=e.type==='boss'&&chapter?.id==='peak'
     const donut=stag&&e.phase>=2?turn%2===0:tide?turn%2===0:boss&&!storm&&e.phase===3&&turn%3===2
     const rain=storm||!donut&&(boss&&e.phase>=2&&turn%3===1||stag&&e.phase>1||e.type==='drake'||hard&&turn%2===1)
@@ -834,7 +895,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       }
       pos.y=height(pos.x,pos.z)
       const g=group(marker,pos.x,pos.y+.076,pos.z)
-      const colour=custom?e.k.tint:stag?0xffba57:storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
+      const colour=custom?(custom.colour??e.k.tint):stag?0xffba57:storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
       const surface=(inr,outr,alpha)=>{
         let ring=track(new T.RingGeometry(inr,outr,52,dungeon?1:6));geo.push(ring)
         ring.rotateX(-PI/2)
@@ -849,7 +910,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       const sigil=particle(shard,0xff945d,.26,g)
       points.push({pos,pulse,sigil})
     }
-    e.wind={marker,geo,radius,inner,warning,duration,points,elapsed:0}
+    e.wind={marker,geo,radius,inner,warning,duration,points,elapsed:0,colour:custom?.colour}
   }
   function act(e,dt){
     const w=e.wind
@@ -867,8 +928,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
           bolt.position.copy(item.pos);bolt.position.y+=5
           fx(bolt,.26,(p,m)=>m.scale.set(.55*(1-p),5,.55*(1-p)))
         }
-        wave(item.pos,e.k.pattern||e.type==='boss'&&chapter?e.k.tint:fire,w.radius,.27)
-        burst(item.pos,e.k.pattern?e.k.tint:fire,isBoss(e.type)?16:9,w.radius*.6)
+        wave(item.pos,w.colour??(e.k.pattern||e.type==='boss'&&chapter?e.k.tint:fire),w.radius,.27)
+        burst(item.pos,w.colour??(e.k.pattern?e.k.tint:fire),isBoss(e.type)?16:9,w.radius*.6)
       }
     }
     if(progress>=1){
@@ -889,9 +950,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const routine=!dungeon&&!boss?routineSample(type,{time:sceneTime,seed:s.wilds?.seed,home:e.home,position:p,player,environment}):null
     e.activity=routine?.activity??null
     const bond=activeBond(s),hint=companionHint(bond)
-    if(!dungeon&&!boss&&!blocked&&hint&&hintCooldown<=0&&s.fauna&&!s.fauna.seen.includes(type)&&!hinted.has(type)&&d>=13&&d<=hint.range&&Math.abs(player.y-p.y)<5){
+    if(!dungeon&&!boss&&!blocked&&hint&&hintCooldown<=0&&!guide&&!enemies.some(other=>other.active)&&s.fauna&&!s.fauna.seen.includes(type)&&!hinted.has(type)&&d>=13&&d<=hint.range&&Math.abs(player.y-p.y)<5){
       hinted.add(type);hintCooldown=5
-      toast(hintText(bond,hint.kind,k.name,d));sound('tap')
+      beginGuide(bond,{id:type,label:k.name,x:p.x,z:p.z},e)
+      toast(hintText(bond,hint.kind,k.name,d)+' · '+guideText(player,guide.target,hero.rotation.y).split(' · ').at(-1));sound('tap')
       wave(p,bond.tint,hint.kind==='wind'?2.8:1.6,.9)
       if(hint.kind==='light')burst(p.clone().add(vec(0,k.h,0)),bond.tint,8,1.1)
     }
@@ -916,7 +978,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     if(!e.active&&d<trigger&&!blocked){
       e.active=true;e.lock=boss?1.29:.42
       if(boss){
-        toast(k.bossTier?k.name+' · '+creaturePattern(type,1,0).warning:type==='mini'?'Sylvar · Weiche dem Geweihlicht aus und nutze die Pause.':chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
+        toast(type==='boss'&&chapter?.id==='eldoria'?orvynTechnique:k.bossTier?k.name+' · '+creaturePattern(type,1,0).warning:type==='mini'?'Sylvar · Weiche dem Geweihlicht aus und nutze die Pause.':chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
         wave(p,amber,5,.9);burst(p.clone().add(vec(0,2,0)),aqua,18,2.4)
       }
     }
@@ -1013,9 +1075,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     hintCooldown=max(0,hintCooldown-dt)
     for(const e of enemies)updateEnemy(e,dt,t)
+    updateGuide(dt)
     quiet=enemies.some(e=>e.active)?0:quiet+dt
     if(!hp){
-      flush();enemies.forEach(resetEnemy)
+      flush();clearGuide();enemies.forEach(resetEnemy)
       hp=maxHp;mana=stamina=100;cooldowns.fill(0);combo=0;shield=casting=dodging=quiet=0;grace=2.2
       death();return
     }
@@ -1024,12 +1087,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function status(){
     const e=nearest()
     return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
+      guide:guide?{id:guide.target.id,kind:guide.actor?'creature':guide.target.kind,text:guideText(player,guide.target,hero.rotation.y)}:null,
       target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),activity:e.active?null:e.activity,
         warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/fieldObservation(e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}
   }
   function clear(){
-    off=true;root.removeFromParent();flush()
-    enemies.length=0;streamed.clear();hinted.clear()
+    off=true;clearGuide();root.removeFromParent();flush()
+    enemies.length=0;streamed.clear();hinted.clear();hintedSites.clear()
     for(const g of resources)g.dispose()
     resources.clear();materials.clear()
   }
