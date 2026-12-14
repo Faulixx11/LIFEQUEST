@@ -3,6 +3,7 @@ import {chapterHubs,drawHubStructure} from '../world-hubs.js';
 import {landscape,biomeAt} from '../wilds.js';
 import {roadDistance} from '../world-atlas.js';
 import {drawArtHubStructure} from './hub-art-bridge.js';
+import {drawRoadsidePlanting} from './roadside-planting.js';
 const primitives={box:()=>new T.BoxGeometry(),cone:()=>new T.ConeGeometry(1,1,7),
  crystal:()=>new T.OctahedronGeometry(),stone:()=>new T.DodecahedronGeometry(1)};
 export const hubReviewRegions=Object.freeze(chapterHubs.map(h=>h.id));
@@ -39,8 +40,23 @@ export function createHubReview(options={}){
  }
  terrain.setAttribute('color',new T.Float32BufferAttribute(colors,3));terrain.computeVertexNormals();
  const ground=new T.Mesh(terrain,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));scene.add(ground);
+ const vegetation=[];
+ let plantBeds=0;
+ if(options.planting){
+  for(let step=-19;step<=21;step++){
+   if(Math.abs(step)<3)continue;
+   for(const side of [-1,1]){
+    const result=drawRoadsidePlanting((...row)=>vegetation.push(row),height,{
+     region:hub.id,x:hub.x+2*side,z:hub.z+step,side,seed,low:detail==='low',
+     allow:(x,z)=>!hub.structures.some(p=>Math.max(Math.abs(x-hub.x-p.x),Math.abs(z-hub.z-p.z))<p.r+.40)&&
+      !hub.reserved.some(([u,v])=>Math.hypot(x-hub.x-u,z-hub.z-v)<1.25)
+    });
+    if(result.parts)plantBeds++;
+   }
+  }
+ }
  const buckets=new Map(),tmp=new T.Object3D();
- for(const entry of points)for(const row of entry.rows){
+ for(const row of [...points.flatMap(entry=>entry.rows),...vegetation]){
   const [shape,color,x,y,z,w,h,d,tilt=0,turn=0]=row;
   if(!Object.hasOwn(primitives,shape)||![x,y,z,w,h,d,tilt,turn].every(Number.isFinite)||w<=0||h<=0||d<=0)
    throw new RangeError('Invalid review geometry');
@@ -68,7 +84,7 @@ export function createHubReview(options={}){
  }
  outline.visible=false;scene.add(outline);
  const metrics=Object.freeze({structures:points.length,replaced:points.filter(p=>p.upgraded).length,
-  footings:points.filter(p=>p.footing>0).length,parts,triangles,drawCalls:buckets.size});
+  footings:points.filter(p=>p.footing>0).length,plantBeds,plantParts:vegetation.length,parts,triangles,drawCalls:buckets.size});
  let disposed=false;
  function resize(w,h){
   if(![w,h].every(Number.isFinite)||w<=0||h<=0)throw new RangeError('Invalid review dimensions');

@@ -3,7 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {createHubReview,hubReviewRegions} from './hub-review-scene.js';
 const view=document.querySelector('#view'),region=document.querySelector('#region'),
  detail=document.querySelector('#detail'),version=document.querySelector('#version'),
- collider=document.querySelector('#collider'),stats=document.querySelector('#stats'),status=document.querySelector('#status');
+ collider=document.querySelector('#collider'),planting=document.querySelector('#planting'),stats=document.querySelector('#stats'),status=document.querySelector('#status');
 let renderer,review,controls,observer,lastRegion;
 function render(){
  if(!review)return;
@@ -11,7 +11,7 @@ function render(){
  const calls=renderer.info.render.calls;
  if(!Number.isFinite(calls)||calls<=0||renderer.getContext().isContextLost())throw new Error('No valid WebGL draw');
  const m=review.metrics;
- stats.textContent=`${m.structures} Bauwerke · ${m.replaced} ersetzt · ${m.footings} Hangfundamente · ${m.triangles} Modelldreiecke · ${calls} Draw Calls inkl. Gelände/Hilfen`;
+ stats.textContent=`${m.structures} Bauwerke · ${m.replaced} ersetzt · ${m.footings} Hangfundamente · ${m.plantBeds} Pflanzgruppen · ${m.triangles} Modelldreiecke · ${calls} Draw Calls inkl. Gelände/Hilfen`;
 }
 function resize(){
  if(!review)return;
@@ -22,7 +22,7 @@ function rebuild(){
  // Keep the exact viewpoint when switching model version or detail level.
  const previous=review&&lastRegion===region.value?{position:review.camera.position.clone(),target:controls.target.clone()}:null;
  controls?.dispose();review?.dispose();
- review=createHubReview({region:region.value,detail:detail.value,legacy:version.value==='legacy'});
+ review=createHubReview({region:region.value,detail:detail.value,legacy:version.value==='legacy',planting:planting.checked});
  review.setColliders(collider.checked);
  controls=new OrbitControls(review.camera,renderer.domElement);
  controls.target.copy(previous?.target??review.target);
@@ -48,6 +48,7 @@ function fingerprint(){
 }
 function verify(){
  let count=0,minCalls=Infinity,minColors=Infinity,changedPairs=0;
+ planting.checked=false;
  const legacyFrames=new Map();
  for(const id of hubReviewRegions)for(const level of ['high','low'])for(const mode of ['legacy','new']){
   region.value=id;detail.value=level;version.value=mode;rebuild();
@@ -67,14 +68,25 @@ function verify(){
    count++;
   }
  }
+ let plantingRegions=0;
+ for(const id of hubReviewRegions){
+  region.value=id;detail.value='high';version.value='new';planting.checked=false;rebuild();
+  renderer.setSize(960,540,false);review.resize(960,540);review.setColliders(false);render();
+  const before=fingerprint();
+  planting.checked=true;rebuild();renderer.setSize(960,540,false);review.resize(960,540);review.setColliders(false);render();
+  if(review.metrics.plantBeds<1||review.metrics.plantParts<1)throw new Error('Empty botanical review '+id);
+  if(!fingerprint().sample.some((c,i)=>c!==before.sample[i]))throw new Error('Invisible roadside planting '+id);
+  plantingRegions++;
+ }
+ document.body.dataset.plantingRegions=String(plantingRegions);
  document.body.dataset.reviewCheck=String(count);document.body.dataset.minCalls=String(minCalls);
  document.body.dataset.pixelPairs=String(changedPairs);document.body.dataset.minColors=String(minColors);
- region.value='coast';detail.value='high';version.value='new';rebuild();
+ region.value='coast';detail.value='high';version.value='new';planting.checked=false;rebuild();
 }
 try{
  renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
  view.append(renderer.domElement);
- for(const control of [region,detail,version])control.addEventListener('change',rebuild);
+ for(const control of [region,detail,version,planting])control.addEventListener('change',rebuild);
  collider.addEventListener('change',()=>{review.setColliders(collider.checked);render();});
  document.querySelector('#reset').addEventListener('click',()=>{
   review.camera.position.set(43,38,47);controls.target.copy(review.target);controls.update();render();

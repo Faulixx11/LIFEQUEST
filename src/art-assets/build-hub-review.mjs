@@ -13,7 +13,7 @@ export async function buildHubReview(output='art-review/hub-review.html'){
  <label>Region <select id="region"><option value="coast">Silver Coast</option><option value="peak">Stormpeak</option><option value="eldoria">Eldoria</option></select></label>
  <label>Details <select id="detail"><option value="high">Hoch</option><option value="low">Reduziert</option></select></label>
  <label>Vergleich <select id="version"><option value="new">Neu</option><option value="legacy">Bisher</option></select></label>
- <label><input id="collider" type="checkbox">Kollisionsgrenzen</label><button id="reset" type="button">Ansicht zurücksetzen</button><button id="snapshot" type="button">PNG speichern</button></header>
+ <label><input id="collider" type="checkbox">Kollisionsgrenzen</label><label><input id="planting" type="checkbox">Neue Bepflanzung</label><button id="reset" type="button">Ansicht zurücksetzen</button><button id="snapshot" type="button">PNG speichern</button></header>
  <main id="view" aria-label="Dreidimensionale Vergleichsansicht"></main>
  <footer><p id="stats" aria-live="polite"></p><p id="status" role="status">WebGL wird initialisiert.</p></footer>
  <script>${code}</script></body></html>`;

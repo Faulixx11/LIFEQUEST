@@ -29,7 +29,7 @@ test('Chromium WebGL smoke: visible before/after differences for all hubs at des
   const body=result.stdout.match(/<body[^>]*>/)?.[0]??'';
   assert.match(body,/data-review-ready="true"/,result.stderr?.slice(-3000));
   assert.match(body,/data-review-check="24"/);assert.match(body,/data-min-calls="[1-9][0-9]*"/);
-  assert.match(body,/data-pixel-pairs="12"/);assert.match(body,/data-min-colors="(?:[6-9]|[1-9][0-9]+)"/);
+  assert.match(body,/data-pixel-pairs="12"/);assert.match(body,/data-planting-regions="3"/);assert.match(body,/data-min-colors="(?:[6-9]|[1-9][0-9]+)"/);
   const metric=body.match(/data-min-colors="(\d+)"/);console.log('WebGL verified 24 frames, 12 visible comparison pairs; minimum quantized colors: '+metric[1]);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
