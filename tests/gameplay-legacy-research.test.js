@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Scene,Group,Vector3,Box3} from 'three'
 import {initRpg} from '../src/reality.js'
 import {initFauna,recruit} from '../src/fauna.js'
-import {battle,creature,species,activeBond,pactIds} from '../src/battle.js'
+import {battle,creature,species,activeBond,pactIds,faunaPet} from '../src/battle.js'
 import {legacyRoutineIds,researchIds,ecologyProfile,routineSample,researchWindow} from '../src/creature-ecology.js'
 
 function load(s={history:[],xp:0,time:'Tag',weather:'Sonne'}){
@@ -112,4 +112,27 @@ test('Legacy rest pose is reversible and does not change model identity',()=>{
   assert.ok(Math.abs(root.children[0].position.y-initial)<.001)
   assert.ok(new Box3().setFromObject(root,true).max.toArray().every(Number.isFinite))
   root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+})
+
+test('Actual follower movement, rest and resonance animate the existing companion model',()=>{
+  for(const id of ['owl','mossbell']){
+    const s=load();s.bestiary.push(id);assert.ok(recruit(s,id))
+    const pet=faunaPet(s)
+    let time=0
+    assert.equal(pet.userData.motion,'idle')
+    for(let i=0;i<10;i++){pet.position.x+=.2;pet.userData.tick(time+=.1)}
+    assert.equal(pet.userData.motion,'following')
+    for(let i=0;i<25;i++)pet.userData.tick(time+=.1)
+    assert.equal(pet.userData.motion,'resting')
+    s.fauna.bonds[id].xp=1;pet.userData.tick(time+=.1)
+    assert.equal(pet.userData.motion,'resonating')
+    pet.userData.tick(time)
+    assert.equal(pet.userData.motion,'resonating')
+    for(let i=0;i<12;i++)pet.userData.tick(time+=.1)
+    assert.equal(pet.userData.motion,'resting')
+    pet.position.x+=300;pet.userData.tick(time+=.1)
+    assert.equal(pet.userData.motion,'idle')
+    assert.ok(new Box3().setFromObject(pet,true).max.toArray().every(Number.isFinite))
+    pet.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+  }
 })

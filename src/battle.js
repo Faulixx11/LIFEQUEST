@@ -61,19 +61,40 @@ export function travelBoost(s,perk){
 export function faunaPet(s){
   const bond=activeBond(s)
   if(!bond)return null
-  const holder=new T.Group(),{root,pose,setEvolution}=creature(holder,bond.id)
+  const holder=new T.Group(),{root,pose,setEvolution,setRoutine}=creature(holder,bond.id)
   const scale=(bond.id==='mini'?.26:bond.id==='golem'?.37:.5)
-  root.position.y=-bond.h*scale
   const crown=sculpt(group(holder,0,.68,0),p=>{
     p('ring',0xfed681,0,0,0,.27,.11,.14)
     for(let i=-1;i<=1;i++)p('gem',bond.tint,i*.19,.095,0,.05,i?.09:.15,.06,0,true)
   })
+  // Derive animation from the actual follower transform already set by field.
+  // Simulation time, not wall-clock time, controls movement, rest and feedback.
+  const previous=vec()
+  let lastTime=null,idle=0,movement=0,resonance=0,lastLevel=bond.level,lastXp=s.fauna.bonds[bond.id].xp
   holder.userData.tick=t=>{
-    const level=s.fauna.bonds[bond.id].level
+    const current=s.fauna?.bonds?.[bond.id]
+    if(!current)return
+    const dt=lastTime===null?0:t-lastTime,gap=dist(previous,holder.position)
+    const valid=dt>0&&dt<=.25&&gap<3
+    if(valid){
+      const speed=gap/dt
+      movement+=(Number(speed>.65)-movement)*(1-Math.exp(-dt*12))
+      idle=speed>.65?0:idle+dt
+      resonance=max(0,resonance-dt)
+    }else if(dt<0||dt>.25||gap>=3){movement=0;idle=0}
+    previous.copy(holder.position);lastTime=t
+    const level=current.level
+    if(level>lastLevel||level===lastLevel&&current.xp>lastXp)resonance=.85
+    lastLevel=level;lastXp=current.xp
+    const moving=movement>.45,resting=idle>1.8&&!moving&&resonance===0
+    holder.userData.motion=resonance>0?'resonating':moving?'following':resting?'resting':'idle'
     crown.visible=level>=3&&!setEvolution
     setEvolution?.(level)
-    crown.rotation.y=t*1.7
-    pose(t,false,0,0,0,0,1,scale*(1+.035*(level-1)))
+    setRoutine?.(resting)
+    crown.rotation.y=t*(resonance>0?2.3:1.7)
+    const size=scale*(1+.035*(level-1))
+    root.position.y=-bond.h*size+(resonance>0?.14*sin(PI*(1-resonance/.85)):0)
+    pose(t,moving,0,0,0,0,1,size)
   }
   holder.userData.tick(0)
   return holder
@@ -624,7 +645,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     sitePoll=.5
     if(guide?.actor)return
     if(!guide&&hintCooldown>0)return
-    const sites=typeof nearbySites==='function'?nearbySites():[]
+    let sites=[]
+    try{if(typeof nearbySites==='function')sites=nearbySites()}catch{clearGuide();sitePoll=2;return}
     if(guide){
       const found=chooseGuideSite(s,bond,player,Array.isArray(sites)?sites.filter(p=>p?.id===guide.target.id):[])
       if(!found){clearGuide();return}

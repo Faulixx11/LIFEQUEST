@@ -17,6 +17,9 @@ Basis: main 0350a17. G1/G2/G3/G5/G6 Teilpaket; G1–G6 noch nicht insgesamt abge
 - Erstmalige Beobachtung einer anderen Art stärkt den aktiven Begleiter um einen Resonanzpunkt. Dieselbe Art zählt nur einmal, auch nach Unload und JSON-Reload. Die bestehenden Stufengrenzen und die bisherige Resonanzvergabe für Prüfungen bleiben unverändert. Dies ist eine begrenzte alternative Bindungsaktivität, kein neuer Wirtschaftskreislauf.
 - Die acht Legacy-Begleiter erhalten Spurensinn- oder Ruhefeld-Rollen; Bestiarium zeigt konkrete Abstände und Zeiten. `fauna.observed` und `fieldNotes` akzeptieren jetzt die 20 Feldarten; keine Save-Version-Änderung, kein neuer Schlüssel.
 
+- Begleitermodelle reagieren nun auf die tatsächliche Bewegung ihrer vorhandenen Follow-Position: Folgen, Ruhehaltung und kurze Resonanzanimation bei Bindungsfortschritt. Pausierte Spielzeit stoppt die Reaktion; Teleports lösen keine falsche Laufanimation aus. Keine neue Eingabe oder Änderung an der Bewegungsengine.
+- Ein fehlerhafter optionaler Fundstellen-Provider wird ohne Guide behandelt, statt die Spielsimulation abzubrechen.
+
 ## CAMPAIGN / CEO: Orvyn
 
 Verbindlicher Vertrag: `battle({chapter:eldoriaChapter,dungeon:true,solved,...})` und `add('boss',0,-17)`. Das Modell und seine Werte/Muster werden bei `chapter.id==='eldoria'` gewählt; `win('boss',x,z)` bleibt unverändert. Keine zusätzliche Arten-ID, kein eigener Belohnungs- oder Kampagnenabschluss. `creature(scene,'boss','eldoria')` erzeugt das Modell auch isoliert. Die bestehenden drei Hauptbosse und freien Wächter behalten ihre bisherigen Pfade.
