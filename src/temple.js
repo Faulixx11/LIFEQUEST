@@ -2,6 +2,7 @@ import * as T from 'three'
 import {part,rod,gem,ring,sphere} from './traveler.js'
 export const symbols=['Blatt','Stern','Mond']
 export function temple({scene,block,s,low,chapter,solved=s.seals}){
+ if(chapter?.id==='eldoria')return mirrorTemple({scene,block,low,solved})
  const tide=chapter?.id==='coast',storm=chapter?.id==='peak'
  const sky=tide?'#053553':storm?'#381738':'#101434'
  scene.background=new T.Color(sky);scene.fog=new T.FogExp2(chapter?sky:'#28345c',.033)
@@ -78,4 +79,51 @@ export function temple({scene,block,s,low,chapter,solved=s.seals}){
  sphere(scene,'#ccfffd',0,6,-27,2.4,2.4,.15,true)
  door.position.y=solved.length===3?-6:0
  return {inside,height:()=>0,update(t,dt){points.position.y=.67*Math.sin(t*.56);sp.forEach((m,i)=>m.rotation.y=.5*Math.sin(t+i));if(solved.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
+}
+
+// A distinct, contiguous mirror archive. Field interaction coordinates remain stable.
+export function mirrorTemple({scene,block,low,solved}) {
+ const sky='#19172d',jade='#72e7cf',rose='#ffbcdb',stone='#39435e',gold='#e6c891'
+ scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,.025)
+ scene.add(new T.HemisphereLight('#cfebff','#76568a',1.45))
+ const sun=new T.DirectionalLight('#fff0d4',2);sun.position.set(-12,23,12);sun.castShadow=!low
+ Object.assign(sun.shadow.camera,{left:-22,right:22,top:25,bottom:-25,far:75})
+ sun.shadow.mapSize.set(1024,1024);scene.add(sun)
+ const mesh=(color,x,y,z,w,h,d)=>part(scene,new T.BoxGeometry(w,h,d),color,x,y,z)
+ // Rooms, neck and archive side wing are overlapping walkable rectangles.
+ const rects=[[-9,9,3,19],[-3.4,3.4,-7,4],[-10,10,-27,-6],[8,16,8,13]]
+ const inside=(x,z)=>rects.some(([a,b,c,d])=>x>a&&x<b&&z>c&&z<d)
+ rects.forEach(([a,b,c,d])=>{const f=mesh(stone,(a+b)/2,-.28,(c+d)/2,b-a,.56,d-c);f.receiveShadow=true})
+ const floorRing=(x,z,r,color)=>{const a=ring(scene,color,x,.035,z,r,.028);a.rotation.x=-Math.PI/2;return a}
+ // Two distinct courts connected by the sealed central passage.
+ for(const x of [-5,0,5])floorRing(x,x===0?6:11,1.05,jade)
+ for(const r of [2.4,4.7,7.6])floorRing(0,-17,r,r===4.7?rose:jade)
+ for(const x of [-8,8])for(const z of [5,17,-9,-24]){
+  block(x,z,.54,.54);mesh(stone,x,2.1,z,.9,4.2,.9)
+  mesh(gold,x,4.05,z,1.15,.22,1.15)
+  gem(scene,jade,x,4.7,z,.38,.9)
+ }
+ // A semicircle of raised mirrors outside the walking lanes; no reflective render pass.
+ const mirrors=[]
+ for(let i=0;i<7;i++){
+  const angle=Math.PI*i/6, x=8.8*Math.cos(angle),z=-17-8*Math.sin(angle)
+  block(x,z,.44,.44)
+  const frame=new T.Group();scene.add(frame);frame.position.set(x,0,z);frame.rotation.y=Math.atan2(-x,-17-z)
+  part(frame,new T.BoxGeometry(1.45,.25,.8),gold,0,.13,0)
+  part(frame,new T.BoxGeometry(1.45,3,.18),gold,0,1.7,0)
+  const surface=part(frame,new T.BoxGeometry(1.18,2.65,.21),i%2?rose:jade,0,1.7,.1,true)
+  mirrors.push(surface)
+ }
+ // The side archive's shelf remains off the secret interaction point (13,10).
+ for(const x of [10.5,13,15])mesh(gold,x,1.15,12.6,1.1,2.3,.24)
+ floorRing(13,10,1.1,rose)
+ const door=new T.Group();scene.add(door);door.position.z=2
+ part(door,new T.BoxGeometry(6.7,4.7,.15),gold,0,2.35,0)
+ const glass=part(door,new T.PlaneGeometry(6.4,4.5),jade,0,2.35,.12,true)
+ Object.assign(glass.material,{transparent:true,opacity:.45,side:T.DoubleSide})
+ for(const r of [.65,1.2,1.8])ring(door,rose,0,2.35,.18,r,.025)
+ door.position.y=solved.length===3?-6:0
+ const crown=ring(scene,jade,0,6,-24,2.25,.075)
+ const light= new T.PointLight(jade,low?12:24,18);light.position.set(0,4,-17);scene.add(light)
+ return {inside,height:()=>0,update(t,dt){crown.rotation.y=t*.22;light.intensity=(low?12:24)+2*Math.sin(t*.8);if(solved.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
 }
