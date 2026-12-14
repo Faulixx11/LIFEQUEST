@@ -21,7 +21,9 @@ const magnitude=(stat,tier)=>({power:2+tier,magicBonus:3+tier,vitality:5+2*tier,
 export const familyItems={}
 export const familyBlueprints={}
 export const familySets=[]
-for(const [id,region,name,tier,a,b,focus] of families){
+export const regionalCommissions={}
+const commissionMaterials=['bark','silk','amberdust','prismdust','silk','moonpetal','sunstone','salt','iceglass','relicdust','emberglass','cloudfiber','stardust']
+for(const [familyIndex,[id,region,name,tier,a,b,focus]] of families.entries()){
  const ids=[]
  for(const [index,[slot,label]] of slots.entries()){
   const key='aeth_'+id+'_'+slot
@@ -35,6 +37,7 @@ for(const [id,region,name,tier,a,b,focus] of families){
   familyBlueprints[key]=[8+9*tier+index*3,{[a]:tier*2+index,[b]:tier+1, ...((a!=='ore'&&b!=='ore')?{ore:1+tier}:{})}]
   ids.push(key)
  }
+ regionalCommissions[ids[2]]=[8+9*tier+6,{[commissionMaterials[familyIndex]]:tier+1,[a]:tier}]
  familySets.push([name+' · 3 Teile',ids.slice(0,3),{[focus]:focus==='armorBonus'?1:focus==='vitality'?6+tier:2+Math.floor(tier/2)}])
 }
 export const milestoneItems={

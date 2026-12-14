@@ -1,5 +1,5 @@
 import {progress} from './archive.js'
-import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems} from './rpg-content.js'
+import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems} from './rpg-content.js'
 // Trade prices are also the source of truth for the market's labels.
 // Crafted meals, tokens and water cannot be sold back to the merchant.
 export const goods={
@@ -106,6 +106,11 @@ export function transact(s,action,id,region){
   const price=regionalPrice(s,id,region)
   if(!price)return false
   cost={coins:price};reward={[id]:1}
+ }else if(action==='commission'&&Object.hasOwn(regionalCommissions,id)){
+  if(s.rpg.owned.includes(id))return false
+  const [price,materials]=regionalCommissions[id]
+  cost={...materials,essence:Math.max(1,price-(s.rpg.class==='Artificer'?2:0)-(s.rpg.skills.includes('craft')?2:0))}
+  gear=id
  }else if(action==='talent'&&Object.hasOwn(workshopTalents,id)){
   const [,,level,price,dep]=workshopTalents[id]
   flag='talent_'+id
@@ -195,7 +200,8 @@ export function economyPage(page,arg,api){
     row(button('Rasten & auffüllen','rest'),button('Gasthaus · '+(s.artifacts.talent_camp3?8:12)+' Gold','inn'),nav('Regionaler Markt','market',arg)))
    for(const [id,[name,cost,reward]] of Object.entries(recipes)){
     if(id==='rune'&&!s.artifacts.crown)continue
-    html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(reward)+'</p>'+button(name,'craft',id))
+    const result=id==='virtual_essence'&&s.artifacts.talent_trade3?{essence:3}:reward
+    html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(result)+'</p>'+button(name,'craft',id))
    }
   }else html+=card('<h3>Im Gepäck</h3><p>'+list({wood:s.wood,stone:s.stone,...s.rpg.materials,...s.pack})+'</p>'+
    '<small>Bei Frost schützen Mondstahl-Rüstung oder Kristallmantel, bei Hitze die Windweste. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))

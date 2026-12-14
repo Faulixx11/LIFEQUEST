@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {initRpg,stats,equipment} from '../src/reality.js'
 import {blueprints,quote,craft,activeSets,claim} from '../src/forge.js'
 import {goods,recipes,transact,travel,marketRegion,regionalPrice,initEconomy,economyPage} from '../src/economy.js'
-import {familyItems,familyBlueprints,familySets,regionalMaterials,regionalMarkets,workshopTalents,chronicleChests,milestoneItems,extraArtifacts} from '../src/rpg-content.js'
+import {familyItems,familyBlueprints,familySets,regionalMaterials,regionalMarkets,workshopTalents,chronicleChests,milestoneItems,extraArtifacts,regionalCommissions,provisions} from '../src/rpg-content.js'
 import {progress} from '../src/archive.js'
 function fresh(){const s={history:[],xp:0,coins:100,wood:5,stone:5,skills:{},receipts:{},zone:'green',wilds:{visited:['moon']}};initRpg(s);return s}
 const fund=s=>{s.coins=10000;s.wood=s.stone=100;s.rpg.essence=1000;for(const k of Object.keys(s.pack))s.pack[k]=100;for(const k of Object.keys(s.rpg.materials))s.rpg.materials[k]=100}
@@ -78,6 +78,26 @@ test('workshop prerequisites, avatar-only effects and old save initialization',(
 test('legacy treasure overflow fails atomically and all RPG menus render valid names',()=>{
  const s=fresh(),r=s.rpg;r.treasure=10;r.materials.ore=Number.MAX_SAFE_INTEGER
  const copy=structuredClone(r);assert.equal(claim(r,0,[10,'','','+ore'.split(' ')],'+ore'),false);assert.deepEqual(r,copy)
- const api={s,nav:()=>'',btn:label=>label,row:(...a)=>a.join(''),card:a=>a,panel:(title,html)=>{assert.doesNotMatch(html,/undefined|NaN/);assert.ok(html.includes('RPG-Chronik')||title==='RPG-Chronik')}}
+ const api={s,nav:label=>label,btn:label=>label,row:(...a)=>a.join(''),card:a=>a,panel:(title,html)=>{assert.doesNotMatch(html,/undefined|NaN/);assert.ok(html.includes('RPG-Chronik')||title==='RPG-Chronik')}}
  for(const page of ['camp','market','artifacts','supplies','chronicle'])assert.ok(economyPage(page,null,api))
+})
+
+test('regional commissions share ownership with the forge and spend actual pack goods',()=>{
+ for(const [id,[price,materials]] of Object.entries(regionalCommissions)){
+  const s=fresh();fund(s);s.rpg.essence=price-1
+  const before=structuredClone(s)
+  assert.equal(transact(s,'commission',id),false);assert.deepEqual(s,before)
+  s.rpg.essence++;assert.ok(transact(s,'commission',id));assert.equal(s.rpg.essence,0)
+  assert.equal(quote(s.rpg,id),null);assert.equal(transact(s,'commission',id),false)
+  for(const [k,n] of Object.entries(materials))assert.equal((Object.hasOwn(s.pack,k)?s.pack:s.rpg.materials)[k],100-n)
+ }
+})
+test('new supplies affect only avatar values and never consume empty inventory',()=>{
+ for(const [id,[,effect]] of Object.entries(provisions)){
+  const s=fresh();s.survival.food=s.survival.water=10
+  const before=structuredClone(s);assert.equal(transact(s,'use',id),false);assert.deepEqual(s,before)
+  s.pack[id]=1;assert.ok(transact(s,'use',id));assert.equal(s.pack[id],0)
+  for(const [k,n] of Object.entries(effect))assert.equal(s.survival[k],k==='buff'?n:Math.min(100,10+n))
+  assert.equal(s.xp,0);assert.equal(s.rpg.experiences,0)
+ }
 })
