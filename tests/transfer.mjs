@@ -44,7 +44,7 @@ try{
  const download=p.waitForEvent('download')
  await tap('JSON exportieren')
  const data=JSON.parse(await readFile(await (await download).path(),'utf8'))
- assert.equal(data.version,4)
+ assert.equal(data.version,5)
  assert.equal(data.history.length,1)
  assert.ok(data.rpg.opened[0])
  console.log('Garantierter Schatz und Export OK')

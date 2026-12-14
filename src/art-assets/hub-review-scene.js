@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {chapterHubs,drawHubStructure} from '../world-hubs.js';
+import {chapterHubs} from '../world-hubs.js';
+import {drawLegacyHubStructure} from './hub-review-legacy.js';
 import {landscape,biomeAt} from '../wilds.js';
 import {roadDistance} from '../world-atlas.js';
 import {drawArtHubStructure} from './hub-art-bridge.js';
@@ -15,7 +16,7 @@ export function collectHubReview({region='coast',seed=86603,detail='high',legacy
  const points=hub.structures.map(p=>{
   const point={...p,x:p.x+hub.x,z:p.z+hub.z,hub},rows=[];
   const place=(...row)=>rows.push(row);
-  const result=legacy?(drawHubStructure(place,height,point,hub),{upgraded:false,footing:0}):
+  const result=legacy?(drawLegacyHubStructure(place,height,point,hub),{upgraded:false,footing:0}):
    drawArtHubStructure(place,height,point,hub,detail==='low');
   return {point,rows,...result};
  });

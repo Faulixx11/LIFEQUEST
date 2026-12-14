@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {chapterHubs} from '../src/world-hubs.js';
+import {chapterHubs,drawHubStructure} from '../src/world-hubs.js';
 import {chunkCollision,wilds} from '../src/wilds.js';
 import {drawArtHubStructure} from '../src/art-assets/hub-art-bridge.js';
 import {collectHubReview,createHubReview,hubReviewRegions} from '../src/art-assets/hub-review-scene.js';
@@ -22,7 +22,8 @@ test('real authored hubs select replacements or exact original fallbacks without
    assert.deepEqual(next.points.map(p=>p.point),legacy.points.map(p=>p.point));
    for(let i=0;i<next.points.length;i++){
     const a=next.points[i],b=legacy.points[i],p=a.point;total++;
-    if(a.upgraded)replaced++;else assert.deepEqual(a.rows,b.rows);
+    if(a.upgraded)replaced++;else {const current=[];drawHubStructure((...row)=>current.push(row),next.height,p,p.hub,detail==='low');assert.deepEqual(a.rows.slice(a.footing?1:0),current);}
+    assert.notDeepEqual(a.rows,b.rows);
     assert.ok(a.rows.length>=4);
     assert.ok(chunkCollision(Math.round(p.x/32),Math.round(p.z/32),seed).some(q=>q.x===p.x&&q.z===p.z&&q.r===p.r));
    }
