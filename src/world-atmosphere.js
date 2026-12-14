@@ -1,5 +1,6 @@
 // Rendering-only environment. Time is simulation time; no wall-clock or save mutation.
 import * as T from 'three'
+import {visualWeather} from './world-weather.js'
 const {sin,cos,PI,exp,min,max}=Math
 const TAU=2*PI
 const clamp=x=>max(0,min(1,x))
@@ -27,11 +28,12 @@ const profiles={
 }
 const col=n=>new T.Color(n)
 export function regionAtmosphere(id){return (profiles[id]??defaults).slice()}
-export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour=12,automatic=false,manual='Tag',biomeAt}){
+export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour=12,automatic=false,manual='Tag',biomeAt,weatherMode=weather,season,seed}){
  const tint=col(defaults[0]),ground=col(defaults[3])
  let density=1,light=1,lastRegion=null,origin=null
  const state={hour:initialHour,day:1,dusk:0,region:'green'}
- const targets=new Map()
+ const targets=new Map(),weatherFx=visualWeather({mode:weatherMode,initial:weather,season,seed})
+ state.weather=weatherFx.state
  function target(id){
   if(!targets.has(id)){const [fog,d,l,g]=regionAtmosphere(id);targets.set(id,{fog:col(fog),density:d,light:l,ground:col(g)})}
   return targets.get(id)
@@ -42,22 +44,24 @@ export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,
   lastRegion=id;tint.lerp(p.fog,k);ground.lerp(p.ground,k)
   density=mix(density,p.density,k);light=mix(light,p.light,k)
   origin??=t
-  const d=daylight(max(0,t-origin),initialHour,automatic,manual),rain=weather==='Regen',snow=weather==='Schnee'
+  const d=daylight(max(0,t-origin),initialHour,automatic,manual)
+  const {rain,snow,cloud}=weatherFx.update(t,dt,id)
   Object.assign(state,{hour:d.hour,day:d.day,dusk:d.dusk,region:id})
   const haze=scene.fog.color
   haze.copy(tint).lerp(col(0x354e79),1-d.day).lerp(col(0xefb49c),d.dusk*.72)
-  if(rain||snow)haze.lerp(col(rain?0x9baebc:0xc2d5e5),.3*d.day)
+  haze.lerp(col(0x9baebc),.3*d.day*rain).lerp(col(0xc2d5e5),.3*d.day*snow)
   scene.background.copy(haze)
-  scene.fog.density=min(.036,(low?.018:.0124)*density*(rain?1.34:snow?1.17:1)*(1+.22*(1-d.day)))
+  scene.fog.density=min(.036,(low?.018:.0124)*density*(1+.34*rain+.17*snow)*(1+.22*(1-d.day)))
   sun.color.copy(col(0xaacbff)).lerp(col(0xfff0cc),d.day).lerp(col(0xffaf6a),d.dusk)
-  sun.intensity=mix(.67,rain?1.1:2.48,d.day)*light
+  sun.intensity=mix(.67,mix(2.48,1.1,rain)*(1-.18*snow),d.day)*light
   hemi.color.copy(col(0x7d9de5)).lerp(col(0xe5f4ff),d.day).lerp(col(0xffeded),d.dusk*.5)
   hemi.groundColor.copy(ground).lerp(col(0x697999),1-d.day)
   hemi.intensity=mix(.75,1.55,d.day)
   sunvector.set(...d.direction).normalize()
   sky.material.uniforms.haze.value.copy(haze)
-  sky.material.uniforms.zenith.value.copy(col(0x0c103e)).lerp(col(rain?0x607c9f:0x218ed7),d.day).lerp(col(0x856ba9),d.dusk*.8)
+  sky.material.uniforms.zenith.value.copy(col(0x0c103e)).lerp(col(0x218ed7).lerp(col(0x607c9f),cloud),d.day).lerp(col(0x856ba9),d.dusk*.8)
   sky.material.uniforms.night.value=1-d.day
+  if(sky.material.uniforms.overcast)sky.material.uniforms.overcast.value=cloud
  }}
 }
 // Shared shader uses world coordinates, so waves match at chunk edges.
