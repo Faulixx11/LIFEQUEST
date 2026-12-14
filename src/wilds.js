@@ -201,7 +201,7 @@ export function chunkCollision(i,j,seed=baseSeed,weather='Sonne'){
 
 export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  const w=s.wilds,seed=w.seed,height=landscape(village,seed)
- const cells=new Map(),paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const cells=new Map(),terrainEdges=new Map(),paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const waterFx=atlasWater(low),water=waterFx.material
  const amber=new T.Color(0xdac394),sky=new T.Color(0xb4e3e3)
  const winterTint=new T.Color(0xdbeaf0),autumnTint=new T.Color(0xb89c62)
@@ -228,7 +228,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  function setTerrain(cell,near){
   if(cell.terrain?.geometry.userData.terrain.near===near)return false
   const {cx,cz,group}=cell
-  const geo=terrainGeometry({cx,cz,low,near,height,color:terrainColor})
+  const geo=terrainGeometry({cx,cz,low,near,height,color:terrainColor,edgeCache:terrainEdges})
   if(cell.terrain){
    const old=cell.terrain.geometry
    cell.terrain.geometry=geo;old.dispose()
@@ -564,6 +564,6 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     if(t.near!== (p.d<=1||max(abs(p.i),abs(p.j))===2))pendingLod++
    }
    return {active:cells.size,pending,lastLoaded,lastLoadMs,maxChunkMs,radius,budget,collisionCache:collisionCache.size,
-    nearTerrain,farTerrain,terrainTriangles,pendingLod,lastLodChanges,lastLodMs}
+    nearTerrain,farTerrain,terrainTriangles,pendingLod,lastLodChanges,lastLodMs,terrainEdgeCache:terrainEdges.size}
   }}
 }
