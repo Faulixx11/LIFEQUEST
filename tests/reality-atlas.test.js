@@ -21,9 +21,9 @@ test('Atlas: 200 eindeutige, vollständige und kategorisierte Aufgaben',()=>{
   assert.equal(typeof materials,'string')
  }
 })
-test('Atlas bleibt kompatibel mit Katalog und Auswahl vor und nach zentraler Registrierung',()=>{
+test('Atlas: alle 200 Aufgaben sind zentral registriert und auswählbar',()=>{
  const registered=rows.filter(([id])=>quests.some(q=>q.id==='infinity-'+id))
- assert.ok(registered.length===0||registered.length===200,'Pakete gemeinsam registrieren')
+ assert.equal(registered.length,200,'Alle Atlas-Pakete müssen registriert bleiben')
  assert.equal(new Set(quests.map(q=>q.id)).size,quests.length)
  for(const [id,cat,min,title,desc,goal,materials] of registered){
   const q=quests.find(q=>q.id==='infinity-'+id)
