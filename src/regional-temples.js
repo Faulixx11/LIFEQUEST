@@ -104,6 +104,7 @@ export function regionalTemple({scene,block,low,chapter,solved}){
 
  // A real side archive, connected to the seal court but not part of the guardian arena.
  for(const x of [10.5,13,15]){
+  block(x,12.65,.65,.25)
   stone(d.floor,x,1.3,12.65,1.3,2.6,.38)
   for(const y of [.55,1.2,1.85])stone(d.trim,x,y,12.35,1.25,.12,.66)
   glow(d.accent,x,2.82,12.55,.65,.1,.18)
@@ -138,7 +139,7 @@ export function regionalTemple({scene,block,low,chapter,solved}){
  }else{
   // A dogleg bridge through suspended conductor towers replaces the straight neck.
   // Mark the turning path with a visible gold inlay and a rotating beacon.
-  for(let z=-5.5;z<=-.5;z+=1)glow(d.light,-5,.04,z,.2,.04,.58)
+  for(let z=-3.5;z<=-.5;z+=1)glow(d.light,0,.04,z,.2,.04,.58)
   for(let x=-5;x<=0;x+=.5)glow(d.light,x,.04,-4,.32,.04,.15)
   for(let z=-10.5;z<=-5.5;z+=1)glow(d.light,-5,.04,z,.2,.04,.58)
   for(const [x,z] of [[-5,-4],[-5,-9],[0,-1]]){
