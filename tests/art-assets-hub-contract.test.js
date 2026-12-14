@@ -46,7 +46,7 @@ test('existing authored hub points render the intended assets with unchanged col
      assert.ok(countTriangles(b.rows)<=countTriangles(a.rows));continue;
     }
     replaced++;
-    const desc=makeRegionalAsset(p.kind,hub.id);
+    const desc=makeRegionalAsset(p.kind,hub.id,{side:p.x<0?-1:1});
     assert.equal(countTriangles(a.rows),desc.triangles);
     assert.ok(countTriangles(b.rows)<countTriangles(a.rows));
     triangles+=countTriangles(a.rows);lowTriangles+=countTriangles(b.rows);
