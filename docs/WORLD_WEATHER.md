@@ -1,0 +1,9 @@
+# WORLD #19 / #24 — visual weather transitions (W4)
+
+The existing Auto weather setting now drives regional precipitation in the continuous Greenhaven/atlas scene, not just a fixed weather choice when loading. A deterministic seed-based weather sample changes every 90 seconds of active scene simulation; regional and seasonal probabilities choose the target. Manual Sonne/Regen/Schnee remain fixed. Rain and snow intensity, sunlight, haze, clouds and star/sun visibility blend over time. Existing orchard petals and pollen fade during precipitation. Low Auto mode allocates 1,740 precipitation points total, High 5,100; inactive buffers are hidden and not updated. No precipitation geometry is rebuilt on transitions.
+
+Scope: strictly visual. Static season/initial weather terrain tint, encounter selection, RPG climate and save weather settings retain their existing behavior. Snowfall does not accumulate or change terrain. No changes to shared game settings or central registration, no dependencies. The clock resets on scene rebuild, as the existing visual day/night controller does. The standalone frontier scenes retain their previous weather. This is intentionally a bounded W4 increment, not a complete simulation of a global climate.
+
+`environmentController(...).state.weather` exposes visual rain/snow/cloud/wind intensities and the target kind. Coordinate any external use of these with VISUAL #31, AUDIO #39 and RPG #21; do not infer a new gameplay rule from visual weather. Existing #47 and #58 do not change these files.
+
+Tests cover manual choices, deterministic regional/seasonal targets, smooth transitions, pause behavior, actual Greenhaven particle buffers, sky uniforms and unchanged world/save data. Real shader compilation, graphical acceptance, GPU performance and mobile/touch remain unverified. Next: integrate outstanding WORLD PRs, then geographic formations and visual acceptance. No automatic merge.

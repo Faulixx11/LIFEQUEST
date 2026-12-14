@@ -69,26 +69,26 @@ export function green({scene,block,low=false,s={}}){
  sun.shadow.mapSize.set(res,res);sun.shadow.bias=-.00022;sun.shadow.normalBias=.036;sun.shadow.radius=3
  scene.add(hemi,sun,sun.target)
  const sky=new T.Mesh(new T.SphereGeometry(110,24,14),new T.ShaderMaterial({
-  uniforms:{time:tick,sun:{value:sunvector},haze:{value:color(fog)},zenith:{value:color(night?'#0c103e':evening?'#856ba9':rain?'#607c9f':'#218ed7')},night:{value:night?1:0}},
+  uniforms:{time:tick,sun:{value:sunvector},haze:{value:color(fog)},zenith:{value:color(night?'#0c103e':evening?'#856ba9':rain?'#607c9f':'#218ed7')},night:{value:night?1:0},overcast:{value:rain?1:0}},
   depthWrite:false,side:T.BackSide,vertexShader:`varying vec3 dir;void main(){ dir=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99997; }`,
-  fragmentShader:`uniform float time,night;uniform vec3 sun,zenith,haze; varying vec3 dir;
+  fragmentShader:`uniform float time,night,overcast;uniform vec3 sun,zenith,haze; varying vec3 dir;
   ${glNoise}
   void main(){
    vec3 d=normalize(dir);float a=clamp(d.y,0.,1.);
    vec3 c=mix(haze,zenith,smoothstep(.03,.61,a));
    vec2 plane=d.xz/(max(d.y,.04)+.06)*2.+vec2(.01*time,0.);
    float n=noise2(plane)*.56+noise2(2.1*plane)*.26+noise2(4.05*plane)*.12+noise2(9.*plane)*.06;
-   float coverage=smoothstep(.46,.59,n)*smoothstep(.025,.25,a);
-   c=mix(c,mix(vec3(.78,.93,1.),vec3(1.,1.,.925),smoothstep(.53,.77,n))*(1.-.84*night),coverage*.9);
-   if(night>.5){vec2 ss=plane*63.;c+=step(.994,random(floor(ss)))*(1.-smoothstep(.01,.14,length(fract(ss)-.5)))*smoothstep(.05,.4,d.y);}
+   float coverage=smoothstep(.46-.25*overcast,.59-.20*overcast,n)*smoothstep(.025,.25,a);
+   c=mix(c,mix(vec3(.78,.93,1.),vec3(1.,1.,.925),smoothstep(.53,.77,n))*(1.-.84*night),coverage*.9);c=mix(c,haze,overcast*.34);
+   if(night>.5){vec2 ss=plane*63.;c+=(1.-overcast)*step(.994,random(floor(ss)))*(1.-smoothstep(.01,.14,length(fract(ss)-.5)))*smoothstep(.05,.4,d.y);}
    float s=clamp(dot(d,sun),0.,1.);
-   c+=mix(vec3(1.,.83,.56),vec3(.44,.67,1.),night)*(.27*pow(s,7.)+.39*pow(s,72.)+smoothstep(.9984,.9989,s));
+   c+=mix(vec3(1.,.83,.56),vec3(.44,.67,1.),night)*(.27*pow(s,7.)+.39*pow(s,72.)+smoothstep(.9984,.9989,s))*(1.-.85*overcast);
    gl_FragColor=vec4(c,1.);
    #include <colorspace_fragment>
   }`
  }))
  sky.frustumCulled=false;sky.renderOrder=10;scene.add(sky)
- const environment=environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour:hour+now.getMinutes()/60,automatic:s.time==='Auto',manual:time,biomeAt:(x,z)=>biomeAt(x,z,s.wilds?.seed??86603)})
+ const environment=environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour:hour+now.getMinutes()/60,automatic:s.time==='Auto',manual:time,weatherMode:s.weather??weather,season,seed:s.wilds?.seed??86603,biomeAt:(x,z)=>biomeAt(x,z,s.wilds?.seed??86603)})
  const stone=['#787d7a','#959589','#aaa796','#747c76','#8c8778'],sand=['#dac89d','#bea881','#ead4a6','#bba887'],trunk='#634131',timber='#815136',dark='#4c3840',brass='#dfae55',aqua='#3cdccc'
  const ground=new T.PlaneGeometry(96,96,low?165:305,low?165:305).rotateX(-PI/2)
  const p=ground.attributes.position,colors=[]
@@ -638,7 +638,7 @@ export function green({scene,block,low=false,s={}}){
  dust.setAttribute('position',new T.Float32BufferAttribute(specks,3))
  const pollen=new T.Points(dust,new T.PointsMaterial({color:night?'#8bffec':'#fff79a',map:aura,size:.22,transparent:true,opacity:.93,depthWrite:false,blending:T.AdditiveBlending}))
  scene.add(pollen)
- if(!snow&&!rain){
+ if(!snow&&(!rain||s.weather==='Auto')){
   // Falling petals from the orchard. A single shared buffer is reused each frame.
   const count=low?42:112,petals=new T.BufferGeometry()
   const points=new T.Float32BufferAttribute(new Float32Array(count*3),3)
@@ -657,18 +657,29 @@ export function green({scene,block,low=false,s={}}){
     points.setXYZ(i,x,5.6*(1-progress)+.16*sin(t*2+i),z)
    }
    points.needsUpdate=true
+   drift.material.opacity=.8*(1-environment.state.weather.cloud)
+   drift.visible=drift.material.opacity>.01
   })
  }
- if(rain||weather==='Schnee'){
-  const snowing=!rain,pts=[],g=new T.BufferGeometry()
-  for(let j=0;j<(low?2600:7400);j++)pts.push(range(-45,45),rand()*21,range(-45,45))
-  const a=new T.Float32BufferAttribute(pts,3);g.setAttribute('position',a)
-  const drops=new T.Points(g,new T.PointsMaterial({color:'#e4faff',size:snowing?.105:.052,opacity:snowing?.87:.65,transparent:true,depthWrite:false}))
-  scene.add(drops);animated.push((t,dt,p)=>{
-   drops.position.set(p.x,p.y,p.z)
-   for(let i=0;i<a.count;i++)a.setY(i,(a.getY(i)+21-dt*(snowing?1.54:12))%21)
-   drops.position.x+=sin(t*.72)*1.43;a.needsUpdate=true
-  })
+ if(rain||weather==='Schnee'||s.weather==='Auto'){
+  // Two persistent, bounded buffers; no allocations or rebuilds on transitions.
+  for(const snowing of [false,true]){
+   if(s.weather!=='Auto'&&snowing!==!rain)continue
+   const count=low?(snowing?640:1100):(snowing?1800:3300),pts=[],g=new T.BufferGeometry()
+   for(let j=0;j<count;j++)pts.push(range(-34,34),rand()*21,range(-34,34))
+   const a=new T.Float32BufferAttribute(pts,3);a.setUsage(T.DynamicDrawUsage);g.setAttribute('position',a)
+   const drops=new T.Points(g,new T.PointsMaterial({color:'#e4faff',size:snowing?.105:.052,opacity:0,transparent:true,depthWrite:false}))
+   drops.name=snowing?'atlas-visual-snow':'atlas-visual-rain';drops.visible=false
+   drops.frustumCulled=false;scene.add(drops);animated.push((t,dt,p)=>{
+    const fx=environment.state.weather,amount=snowing?fx.snow:fx.rain
+    drops.material.opacity=amount*(snowing?.87:.65);drops.visible=amount>.01
+    if(!drops.visible)return
+    drops.position.set(p.x+sin(t*.72)*1.43*fx.wind,p.y,p.z)
+    const step=Math.max(0,Math.min(1,dt))*(snowing?1.54:12)
+    for(let i=0;i<a.count;i++)a.setY(i,(a.getY(i)+21-step)%21)
+    a.needsUpdate=true
+   })
+  }
  }
  const village={height,inside,environment:environment.state,update(t,dt,player){
   environment.update(t,dt,player)
@@ -676,6 +687,7 @@ export function green({scene,block,low=false,s={}}){
   water.material.uniforms.brightness.value=.24+.76*daylight+.15*dusk
   fall.material.uniforms.brightness.value=.31+.69*daylight+.15*dusk
   sun.target.position.copy(player);sun.position.copy(player).addScaledVector(sunvector,74)
+  pollen.material.opacity=.93*(1-environment.state.weather.cloud*.85)
   tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
   for(let update of animated)update(t,dt,player)
  }}
