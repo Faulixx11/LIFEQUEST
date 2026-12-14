@@ -1,6 +1,6 @@
 import {progress} from './archive.js'
 import {surveys,surveyed,surveyHint} from './rpg-surveys.js'
-import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems} from './rpg-content.js'
+import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems,discoveryContracts} from './rpg-content.js'
 // Trade prices are also the source of truth for the market's labels.
 // Crafted meals, tokens and water cannot be sold back to the merchant.
 export const goods={
@@ -21,7 +21,7 @@ const artifacts={
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id)].map(id=>[id,false]))}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id)].map(id=>[id,false]))}})){
   const obj=s[key]??={}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
@@ -115,6 +115,11 @@ export function transact(s,action,id,region){
   const entry=surveys[id]
   reward={[entry.material]:2,essence:entry.essence,coins:entry.coins}
   xp=entry.xp;treasure=entry.treasure
+ }else if(action==='discovery'&&Object.hasOwn(discoveryContracts,id)){
+  const [,,ready,discoveryXp,discoveryTreasure,loot]=discoveryContracts[id]
+  flag='discovery_'+id
+  if(a[flag]||!ready(s))return false
+  xp=discoveryXp;treasure=discoveryTreasure;reward={...loot}
  }else if(action==='commission'&&Object.hasOwn(regionalCommissions,id)){
   if(s.rpg.owned.includes(id))return false
   const [price,materials]=regionalCommissions[id]
@@ -206,6 +211,12 @@ export function economyPage(page,arg,api){
   for(const [id,entry] of Object.entries(surveys)){
    const done=s.artifacts['survey_'+id],ready=surveyed(s,id)
    html+=card('<h4>'+entry.name+'</h4><p>'+surveyHint(id)+'</p><small>'+entry.xp+' XP · '+entry.treasure+' Schatzpunkte · '+list({[entry.material]:2,essence:entry.essence,coins:entry.coins})+'</small>'+(done?'<p>✓ Erhalten</p>':ready?button('Feldbericht abgeben','survey',id):'<p>Region noch nicht erkundet</p>'))
+  }
+  html+=card('<h3>Erkundungsaufträge</h3><p>Garantierte einmalige Belohnungen für virtuelle Entdeckungen, ohne Materialkosten. Du kannst sie nach einer Pause jederzeit abholen.</p>')
+  for(const [id,[name,goal,ready,xp,points,loot]] of Object.entries(discoveryContracts)){
+   if(id==='eldoria_chart'&&!s.journey?.eldoria)continue
+   const done=s.artifacts['discovery_'+id]
+   html+=card('<h4>'+name+'</h4><p>'+goal+'</p><small>'+xp+' XP · '+points+' Schatzpunkte · '+list(loot)+'</small>'+(done?'<p>✓ Erhalten</p>':ready(s)?button('Entdeckungsbeute erhalten','discovery',id):'<p>Noch zu entdecken</p>'))
   }
   html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
   for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
