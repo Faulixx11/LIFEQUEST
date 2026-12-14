@@ -1,15 +1,11 @@
 // Fixed geographic landmarks amid repeatable 32 m cells. All random choices are
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
+import {extraBiomes,atlasBiome,regionAnchors,roadDistance as road,pondDistance as pond,waterBlend,waterLevel,pointInCell,chunkOrder,spatialHash as hash} from './world-atlas.js'
+export {regionAnchors} from './world-atlas.js'
 const {abs,sin,cos,min,max,hypot,floor,round,PI}=Math
 const mix=(a,b,t)=>a+(b-a)*t
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
-function hash(x,z,seed){
- let h=Math.imul(x,0x1f123bb5)^Math.imul(z,0x5491333)^seed
- h=Math.imul(h^(h>>>16),0x7feb352d)
- h=Math.imul(h^(h>>>15),0x846ca68b)
- return ((h^(h>>>16))>>>0)/4294967296
-}
 const baseSeed=86603
 export const biomes=[
  ['green','Greenhaven',0x66ac55,0x295a49,'oak','herb','hare',1,5],
@@ -22,7 +18,8 @@ export const biomes=[
  ['plains','Golden Plains',0xc5a447,0x927535,'oak','wood','slime',1.08,4],
  ['ruins','Eternal Ruins',0x938776,0xd4cdac,'ruin','silver','golem',1.42,6],
  ['dragon','Dragon Isles',0x54464c,0xe55730,'spire','storm','drake',1.54,16],
- ['astral','Astral Realm',0x755895,0xf5b5f8,'ruin','star','ray',1.58,11]
+ ['astral','Astral Realm',0x755895,0xf5b5f8,'ruin','star','ray',1.58,11],
+ ...extraBiomes
 ].map(([id,name,ground,accent,shape,loot,foe,scale,relief])=>({id,name,ground,accent,shape,loot,foe,scale,relief}))
 
 export function initWilds(s){
@@ -42,11 +39,10 @@ export function biomeAt(x,z,seed=baseSeed){
   if(abs(z)>abs(x))return biomes[z<0?3:7]
   return biomes[x>0?1:4]
  }
+ if(max(abs(x),abs(z))>=192)return atlasBiome(x,z,seed,biomes)
  const i=1+floor(hash(round(x/96),round(z/96),seed)*9)
  return biomes[i>=2?i+1:i]
 }
-const road=(x,z)=>min(abs(x-96*round(x/96)-sin(z*.15)),abs(z-10-96*round((z-10)/96)-.8*sin(x*.32)))
-const pond=(x,z)=>hypot(x-96*round((x-26)/96)-26,z-96*round((z+25)/96)+25)
 const fixed=[
  {x:32,z:10,id:'herb',loot:'herb',label:'Mondkraut sammeln'},
  {x:52,z:17,id:'chest',loot:'chest',label:'Verborgene Truhe'},
@@ -58,42 +54,127 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
  const cx=i*32,cz=j*32,region=biomeAt(cx,cz,seed)
  let k=0
  const roll=()=>hash(i,j,seed+(++k)*131)
- const sites=[],foes=[]
+ const sites=[],foes=[],landmarks=[]
+ const outer=max(abs(i),abs(j))>=6
+ const dry=(x,z)=>outerHeight(x,z,seed)>waterLevel+.35&&pond(x,z)>6.35
+ const safe=(x,z,avoid=[],gap=3)=>pointInCell(cx,cz,x,z,(a,b)=>dry(a,b)&&avoid.every(p=>hypot(a-p.x,b-p.z)>gap))
  if(max(abs(i),abs(j))>=2&&!(i===2&&j===1)&&!(j===0&&i>=2&&i<=4)){
   const x=cx+round(roll()*16-8),z=cz+round(roll()*14-7)
   const r=roll(),loot=r<.12?'chest':r<.21?'camp':r<.61?region.loot:['ore','herb','stone','water'][floor(roll()*4)]
-  if(pond(x,z)>10)sites.push({x,z,loot,id:i+','+j,label:loot==='chest'?'Verborgene Truhe':loot==='camp'?'Am Feuer rasten':'Fundstück sammeln'})
+  // Preserve legacy cell IDs and the entire inner route. Relocate unsafe outer finds.
+  if(pond(x,z)>10){
+   const p=outer?safe(x,z):{x,z}
+   if(p)sites.push({...p,loot,id:i+','+j,label:loot==='chest'?'Verborgene Truhe':loot==='camp'?'Am Feuer rasten':'Fundstück sammeln'})
+  }
   const type=weather==='Regen'&&roll()<.5?'crab':weather==='Schnee'&&roll()<.5?'owl':roll()<.72?region.foe:'wisp'
-  if(pond(cx-9,cz+8)>10)foes.push({x:cx-9,z:cz+8,type,scale:region.scale})
+  if(pond(cx-9,cz+8)>10){
+   const p=outer?safe(cx-9,cz+8,sites,5):{x:cx-9,z:cz+8}
+   if(p)foes.push({...p,type,scale:region.scale})
+  }
  }
  if(i===2&&j===0)foes.push({x:72,z:10,type:'mini',scale:1})
  for(const spot of fixed)if(round(spot.x/32)===i&&round(spot.z/32)===j)sites.push(spot)
- return {cx,cz,region,sites,foes}
+ if(outer){
+  const roll2=n=>hash(i,j,seed^Math.imul(n,0x45d9f3b))
+  const id='atlas:v1:'+i+','+j
+  const nearby=[...sites]
+  const hub=Object.entries(regionAnchors).find(([,a])=>round(a.x/32)===i&&round(a.z/32)===j)
+  // Place structures before scatter so resources cannot obstruct an entrance.
+  if(hub||roll2(31)<.42){
+   const kind=hub?'settlement':['ruin','grotto','settlement','vista'][floor(roll2(32)*4)]
+   const anchor=hub?.[1]??{x:cx,z:cz}
+   const p=pointInCell(cx,cz,anchor.x,anchor.z,(x,z)=>{
+    if(abs(x-cx)>8||abs(z-cz)>8||(!hub&&road(x,z)<2.5))return false
+    if(nearby.some(q=>hypot(x-q.x,z-q.z)<8))return false
+    const y=outerHeight(x,z,seed)
+    return [[0,0],[-5,-4],[5,-4],[0,-6],[-4,3],[4,3]].every(([dx,dz])=>
+     dry(x+dx,z+dz)&&abs(outerHeight(x+dx,z+dz,seed)-y)<3.1)
+   })
+   const location=p??(hub?safe(anchor.x,anchor.z,nearby,3.5):null)
+   if(location){
+    const label=hub?(hub[0]==='coast'?'Silver Coast · Küstenweg':'Stormpeak · Bergpass'):{
+     ruin:'Verlorener Runenhof',grotto:'Verborgene Felsgrotte',settlement:'Wandererstation',vista:'Sternenwarte'
+    }[kind]
+    const landmark={...location,kind,label,compact:!p,id:id+':landmark'}
+    landmarks.push(landmark)
+    const site={...location,id:landmark.id,label:label+' · '+(kind==='settlement'?'Rasten':'Entdecken'),loot:kind==='settlement'?'camp':'chest'}
+    sites.push(site);nearby.push(site)
+   }
+  }
+  for(let n=0;n<2;n++){
+   const p=pointInCell(cx,cz,cx+round(roll2(10+n*2)*22-11),cz+round(roll2(11+n*2)*22-11),(x,z)=>
+    dry(x,z)&&nearby.every(q=>hypot(x-q.x,z-q.z)>5)&&landmarks.every(q=>hypot(x-q.x,z-q.z)>8))
+   if(p){
+    const loot=n===0?region.loot:['wood','stone','ore','herb','water'][floor(roll2(19)*5)]
+    const site={...p,id:id+':resource:'+n,loot,label:'Vorkommen · '+region.name}
+    sites.push(site);nearby.push(site)
+   }
+  }
+  for(let n=foes.length-1;n>=0;n--)if(sites.some(p=>hypot(foes[n].x-p.x,foes[n].z-p.z)<4)||landmarks.some(p=>hypot(foes[n].x-p.x,foes[n].z-p.z)<10))foes.splice(n,1)
+ }
+ return {cx,cz,region,sites,foes,landmarks}
 }
 
 // The height function is shared by movement, drawing and telegraphed attacks.
 // Blend the outermost village samples into smooth hills along all four seams.
-export function landscape(village,seed){
+function outerHeight(x,z,seed){
  function noise(x,z){
   const u=floor(x),v=floor(z),a=smooth(0,1,x-u),b=smooth(0,1,z-v)
   return mix(mix(hash(u,v,seed),hash(u+1,v,seed),a),mix(hash(u,v+1,seed),hash(u+1,v+1,seed),a),b)
  }
- function height(x,z){
-  const range=max(abs(x),abs(z))
-  if(range<=48)return village.height(x,z)
-  const u=floor(x/96)*96,v=floor(z/96)*96
+ const u=floor(x/96)*96,v=floor(z/96)*96
   const relief=(a,b)=>biomeAt(a,b,seed).relief
   const t=smooth(0,96,x-u)
   const ridge=mix(mix(relief(u,v),relief(u+96,v),t),mix(relief(u,v+96),relief(u+96,v+96),t),smooth(0,96,z-v))
-  const hills=2+ridge*noise(x/26,z/26)+1.4*noise(x/9,z/9)
-  const path=min(road(x,z),hypot(x-72,z-10)-6)
-  let y=mix(5.5,hills,smooth(2,15,path))
-  y=mix(.7,y,smooth(5,11,pond(x,z)))
+ const peak=regionAnchors.peak
+ const mountain=1-smooth(35,145,hypot(x-peak.x,z-peak.z))
+ const hills=2+ridge*noise(x/26,z/26)+1.4*noise(x/9,z/9)+mountain*18
+ const path=min(road(x,z),hypot(x-72,z-10)-6)
+ const y=mix(5.5+mountain*13,hills,smooth(2,15,path))
+ return mix(.7,y,waterBlend(x,z,seed))
+}
+export function landscape(village,seed){
+ return (x,z)=>{
+  const range=max(abs(x),abs(z))
+  if(range<=48)return village.height(x,z)
+  const y=outerHeight(x,z,seed)
   if(range>=64)return y
   return mix(village.height(x,z),y,smooth(48,64,range))
  }
- return height
 }
+
+// Collision and drawing share the same layout, even before streaming starts.
+function propLayout(cell,seed){
+ const {cx,cz,region,sites,foes,landmarks}=cell
+ const i=round(cx/32),j=round(cz/32),props=[],walls=[]
+ let k=0
+ const rand=()=>hash(i,j,seed+(++k)*53)
+ if(max(abs(i),abs(j))<2)return {props,walls}
+ for(let n=0;n<22;n++){
+  const x=cx+rand()*28-14,z=cz+rand()*28-14,r=.6+rand()*.95
+  if(road(x,z)<3||pond(x,z)<8||outerHeight(x,z,seed)<waterLevel+.35||hypot(x-72,z-10)<10||
+   [...sites,...foes,...fixed].some(p=>hypot(x-p.x,z-p.z)<3.7)||
+   landmarks.some(p=>hypot(x-p.x,z-p.z)<9))continue
+  props.push({x,z,r,n})
+  walls.push({x,z,r:n%4===0?.7*r:region.shape==='ruin'?1.5:region.shape==='basalt'?.95*r:region.shape==='heath'?.8*r:.44})
+ }
+ for(const p of landmarks){
+  if(p.compact)continue
+  for(const [dx,dz,r] of landmarkWalls(p.kind))walls.push({x:p.x+dx,z:p.z+dz,r})
+ }
+ return {props,walls}
+}
+function landmarkWalls(kind){
+ return kind==='settlement'?[[-4,-3,1.65],[4,-3,1.65]]:
+  kind==='grotto'?[[-2.65,-2.5,1.55],[2.65,-2.5,1.55],[0,-5,2]]:
+  kind==='ruin'?[[-2.5,-2,.68],[2.5,-2,.68],[-3.4,-5,.9],[3.4,-5,.9]]:
+  [[0,-3,.9]]
+}
+export function chunkCollision(i,j,seed=baseSeed,weather='Sonne'){
+ const cell=generateChunk(i,j,seed,weather)
+ return propLayout(cell,seed).walls
+}
+
 
 export function wilds({scene,village,s,low,weather}){
  const w=s.wilds,seed=w.seed,height=landscape(village,seed)
@@ -105,7 +186,8 @@ export function wilds({scene,village,s,low,weather}){
  function load(i,j){
   const cell=generateChunk(i,j,seed,weather)
   const {cx,cz,region,sites,foes}=cell,group=new T.Group()
-  cell.group=group;cell.walls=[]
+  const layout=propLayout(cell,seed)
+  cell.group=group;cell.walls=layout.walls
   scene.add(group)
   let k=0
   const rand=()=>hash(i,j,seed+(++k)*53)
@@ -122,9 +204,12 @@ export function wilds({scene,village,s,low,weather}){
    }
    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
    const ground=new T.Mesh(geo,paint);group.add(ground);ground.receiveShadow=true
-   if((i-1)%3===0&&(j+1)%3===0){
-    const lake=new T.Mesh(new T.CircleGeometry(8,28).rotateX(-PI/2),water)
-    lake.position.set(cx-6,1.3,cz+7);group.add(lake)
+   // A planar water surface clips against the matching terrain, including seams.
+   let wet=false
+   for(let n=0;n<pos.count&&!wet;n++)wet=pos.getY(n)<waterLevel
+   if(wet){
+    const lake=new T.Mesh(new T.PlaneGeometry(32,32).rotateX(-PI/2),water)
+    lake.position.set(cx,waterLevel,cz);group.add(lake)
    }
   }
   // Bake each cell's static trees, masonry and rocks into one draw call.
@@ -153,12 +238,38 @@ export function wilds({scene,village,s,low,weather}){
    }
   }
   if(max(abs(i),abs(j))>=2){
-   for(let n=0;n<22;n++){
-    const x=cx+rand()*28-14,z=cz+rand()*28-14,r=.6+rand()*.95
-    if(road(x,z)<3||pond(x,z)<8||hypot(x-72,z-10)<10||[...sites,...foes,...fixed].some(p=>hypot(x-p.x,z-p.z)<3.7))continue
+   for(let n=0;n<66;n++)rand()
+   for(const {x,z,r,n} of layout.props){
     const y=height(x,z),c=region.accent
     if(n%4===0){
      place('stone',0x7a777b,x,y,z,r,.71*r,r,.3,n)
+    }else if(region.shape==='palm'){
+     place('box',0x806044,x,y+2.6*r,z,.32,5.2*r,.32,.13)
+     for(let q=0;q<7;q++){
+      const a=q*PI*2/7
+      place('stone',c,x+cos(a)*1.25*r,y+5*r,z+sin(a)*1.25*r,1.65*r,.27*r,.59*r,0,-a)
+     }
+    }else if(region.shape==='redwood'){
+     place('box',0x75452c,x,y+3.1*r,z,.74*r,6.2*r,.74*r)
+     for(let q=0;q<3;q++)place('cone',c,x,y+(5+q*1.6)*r,z,(2-q*.42)*r,3.8*r,(2-q*.42)*r,0,n)
+    }else if(region.shape==='willow'){
+     place('box',0x644d42,x,y+1.5*r,z,.47*r,3.2*r,.47*r)
+     place('stone',c,x,y+3.3*r,z,2.1*r,1.3*r,2.1*r)
+     for(let q=0;q<5;q++){
+      const a=q*PI*2/5
+      place('cone',c,x+cos(a)*1.6*r,y+2.1*r,z+sin(a)*1.6*r,.4*r,2.4*r,.4*r,PI)
+     }
+    }else if(region.shape==='cactus'){
+     place('box',c,x,y+1.3*r,z,.56*r,2.6*r,.56*r)
+     for(const q of [-1,1]){
+      place('box',c,x+q*.5*r,y+1.1*r,z,1.1*r,.36*r,.39*r)
+      place('box',c,x+q*.85*r,y+1.6*r,z,.35*r,1.2*r,.35*r)
+     }
+    }else if(region.shape==='basalt'){
+     for(let q=-1;q<=1;q++)place('box',q?c:region.ground,x+q*.55*r,y+(1.6-abs(q)*.6)*r,z,.63*r,(3.2-abs(q)*1.2)*r,.7*r,0,n)
+    }else if(region.shape==='heath'){
+     place('stone',c,x,y+.55*r,z,1.25*r,.63*r,1.25*r)
+     for(let q=-1;q<=1;q++)place('cone',region.ground,x+q*.44*r,y+1*r,z,.29*r,1.3*r,.29*r,q*.2,n)
     }else if(region.shape==='pine'){
      place('box',0x664334,x,y+r,z,.38,3*r,.38)
      for(let q=0;q<3;q++)place('cone',q===2&&region.id==='frost'?0xe0f3ff:c,x,y+(2+q*1.52)*r,z,(2-q*.38)*r,3.8*r,(2-q*.38)*r)
@@ -172,11 +283,10 @@ export function wilds({scene,village,s,low,weather}){
      for(let q of [-1,1])place('box',c,x+q,y+1.25*r,z,.8,4.7*r,.8)
      place('box',0x504757,x,y+3.6*r,z,3.6,.64,1.12)
     }
-    cell.walls.push({x,z,r:region.shape==='ruin'?1.5:n%4===0?.7*r:.44})
    }
    for(let n=0;n<(low?46:135);n++){
     const x=cx+rand()*32-16,z=cz+rand()*32-16
-    if(road(x,z)>1.85&&pond(x,z)>8)place('cone',n%5?region.accent:0xffe6ad,x,height(x,z)+.08,z,.13,.35+rand()*.49,.14,.29,n)
+    if(road(x,z)>1.85&&pond(x,z)>8&&height(x,z)>waterLevel+.3&&!cell.landmarks.some(p=>hypot(p.x-x,p.z-z)<7))place('cone',n%5?region.accent:0xffe6ad,x,height(x,z)+.08,z,.13,.35+rand()*.49,.14,.29,n)
    }
   }
   if(i===2&&j===0){
@@ -187,6 +297,50 @@ export function wilds({scene,village,s,low,weather}){
     place('box',0x787581,x,y+h*.5-.25,z,.86,h+.63,.77,0,-a)
     place('box',0xe9c788,x,y+h,z,.96,.16,.9,0,-a)
     if(h>1)place('crystal',0x5cead2,x,y+h+.6,z,.26,.62,.26)
+   }
+  }
+  // Landmark meshes stay after the associated discovery reward is collected.
+  for(const p of cell.landmarks){
+   const {x,z,kind,compact}=p,y=height(x,z),c=region.accent
+   const stone=0x777483,trim=0xe0c797
+   if(compact){
+    for(const d of [-1,1]){
+     const px=x+d*2
+     if(height(px,z)>waterLevel+.3)place('crystal',c,px,height(px,z)+.8,z,.3,1.6,.3)
+    }
+    continue
+   }
+   if(kind==='settlement'){
+    for(const d of [-1,1]){
+     const px=x+d*4,pz=z-3,py=height(px,pz)
+     place('box',0xb9a382,px,py+1.05,pz,3.1,2.1,3)
+     place('cone',c,px,py+2.65,pz,2.5,1.7,2.5,0,PI/4)
+     place('box',0x5c423c,px,py+.7,pz+1.53,.76,1.4,.08)
+     for(const q of [-1,1])place('box',0xffd48d,px+q*.95,py+1.3,pz+1.54,.48,.48,.08)
+    }
+   }else if(kind==='grotto'){
+    // A sheltered walk-in rock alcove rather than a separate dungeon.
+    for(const d of [-1,1]){
+     const px=x+d*2.65,pz=z-2.5,py=height(px,pz)
+     place('stone',stone,px,py+1.8,pz,1.9,2.8,2.5,.2*d)
+     place('crystal',c,px-d*.5,py+1.2,pz+1,.4,1.8,.4)
+    }
+    const back=height(x,z-5)
+    place('stone',stone,x,back+1.5,z-5,2.5,2.6,1.7)
+    place('stone',stone,x,max(y,back)+4.3,z-3.1,3.7,.95,2.8)
+   }else if(kind==='ruin'){
+    for(const d of [-1,1]){
+     const px=x+d*2.5,pz=z-2,py=height(px,pz)
+     place('box',stone,px,py+1.8,pz,1.15,3.6,1.15)
+     place('box',trim,px,py+3.65,pz,1.5,.3,1.5)
+     place('stone',stone,x+d*3.4,height(x+d*3.4,z-5)+.6,z-5,1.2,1.2,1.2)
+    }
+    place('box',stone,x,y+4.4,z-2,6,.68,1.15)
+    place('crystal',c,x,y+5,z-2,.35,.9,.35)
+   }else{
+    const py=height(x,z-3)
+    place('box',stone,x,py+.45,z-3,1.8,.9,1.8)
+    place('crystal',c,x,py+2.25,z-3,1.1,3.4,1.1)
    }
   }
   for(const p of sites){
@@ -243,38 +397,65 @@ export function wilds({scene,village,s,low,weather}){
   }`
  }))
  veil.position.set(98,13,10);scene.add(veil)
- let last='',foes=[],spots=[],walls=[],strength=w.open?0:1
+ let last='',foes=[],spots=[],strength=w.open?0:1
+ const radius=low?2:3,budget=low?2:3,collisionCache=new Map()
+ let order=[],pending=0,lastLoaded=0
  function stream(player){
   const u=round(player.x/32),v=round(player.z/32),key=u+','+v+','+w.open
-  if(last===key)return false
-  last=key
-  const radius=low?2:3
-  for(const [id,cell] of cells){
-   if(max(abs(cell.cx/32-u),abs(cell.cz/32-v))<=radius)continue
-   cell.group.removeFromParent()
-   cell.group.traverse(o=>{
-    if(o.geometry&&!Object.values(forms).includes(o.geometry))o.geometry.dispose()
-    if(o.material&&o.material!==paint&&o.material!==water)o.material.dispose()
-   })
-   cells.delete(id)
-  }
-  spots=[];foes=[];walls=[]
-  for(let i=u-radius;i<=u+radius;i++)for(let j=v-radius;j<=v+radius;j++){
-   const id=i+','+j
-   if(!cells.has(id))cells.set(id,load(i,j))
-   const cell=cells.get(id)
-   spots.push(...cell.sites)
-   if(max(abs(i-u),abs(j-v))<=1){
-    foes.push(...cell.foes.filter(p=>w.open||p.x<98))
-    walls.push(...cell.walls)
+  let changed=last!==key
+  lastLoaded=0
+  if(changed){
+   last=key
+   order=chunkOrder(u,v,radius)
+   for(const [id,cell] of cells){
+    if(max(abs(cell.cx/32-u),abs(cell.cz/32-v))<=radius)continue
+    cell.group.removeFromParent()
+    cell.group.traverse(o=>{
+     if(o.geometry&&!Object.values(forms).includes(o.geometry))o.geometry.dispose()
+     if(o.material&&o.material!==paint&&o.material!==water)o.material.dispose()
+    })
+    cells.delete(id)
    }
+  }
+  // Synchronous gameplay neighbourhood; visual prefetch is spread over frames.
+  let extra=0
+  for(const p of order){
+   if(cells.has(p.id))continue
+   if(p.d>1&&extra>=budget)continue
+   if(p.d>1)extra++
+   cells.set(p.id,load(p.i,p.j));lastLoaded++;changed=true
+  }
+  pending=order.length-cells.size
+  if(!changed)return false
+  spots=[];foes=[]
+  for(const p of order){
+   const cell=cells.get(p.id)
+   if(!cell)continue
+   spots.push(...cell.sites)
+   if(p.d<=1)foes.push(...cell.foes.filter(q=>w.open||q.x<98))
   }
   return true
  }
+ function collision(i,j){
+  const id=i+','+j
+  if(cells.has(id))return cells.get(id).walls
+  if(!collisionCache.has(id)){
+   if(collisionCache.size>=24)collisionCache.delete(collisionCache.keys().next().value)
+   collisionCache.set(id,chunkCollision(i,j,seed,weather))
+  }
+  return collisionCache.get(id)
+ }
  function inside(x,z){
-  if(x>=97.6&&!w.open)return false
+  if(!Number.isFinite(x)||!Number.isFinite(z)||(x>=97.6&&!w.open))return false
   if(max(abs(x),abs(z))<=48)return village.inside(x,z)
-  return pond(x,z)>6.35&&!walls.some(p=>abs(x-p.x)<p.r+.22&&abs(z-p.z)<p.r+.22)
+  if(pond(x,z)<=6.35||height(x,z)<waterLevel+.15)return false
+  const i=round(x/32),j=round(z/32)
+  const is=[i],js=[j]
+  if(x-i*32>14)is.push(i+1);if(x-i*32< -14)is.push(i-1)
+  if(z-j*32>14)js.push(j+1);if(z-j*32< -14)js.push(j-1)
+  for(const a of is)for(const b of js)
+   if(collision(a,b).some(p=>abs(x-p.x)<p.r+.22&&abs(z-p.z)<p.r+.22))return false
+  return true
  }
  function update(t,dt,player){
   village.update(t,dt,player)
@@ -291,5 +472,6 @@ export function wilds({scene,village,s,low,weather}){
    if(item.children.length===4)item.children[3].position.y=1.83+.18*sin(2*t)
   }
  }
- return {height,inside,update,stream,get sites(){return spots},get foes(){return foes}}
+ return {height,inside,update,stream,get sites(){return spots},get foes(){return foes},
+  get streaming(){return {active:cells.size,pending,lastLoaded,radius,budget,collisionCache:collisionCache.size}}}
 }
