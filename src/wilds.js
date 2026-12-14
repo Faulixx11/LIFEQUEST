@@ -1,6 +1,7 @@
 // Fixed geographic landmarks amid repeatable 32 m cells. All random choices are
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
+import {atlasWater} from './world-atmosphere.js'
 import {extraBiomes,atlasBiome,regionAnchors,roadDistance as road,pondDistance as pond,waterBlend,waterLevel,pointInCell,chunkOrder,spatialHash as hash} from './world-atlas.js'
 import {chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,hubSurface,hubReserved,hubStructuresInChunk,drawHubStructure} from './world-hubs.js'
 export {regionAnchors} from './world-atlas.js'
@@ -200,7 +201,7 @@ export function chunkCollision(i,j,seed=baseSeed,weather='Sonne'){
 export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  const w=s.wilds,seed=w.seed,height=landscape(village,seed)
  const cells=new Map(),paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
- const water=new T.MeshStandardMaterial({color:0x42c5ca,roughness:.18})
+ const waterFx=atlasWater(low),water=waterFx.material
  const amber=new T.Color(0xdac394),sky=new T.Color(0xb4e3e3)
  const winterTint=new T.Color(0xdbeaf0),autumnTint=new T.Color(0xb89c62)
  const forms={box:new T.BoxGeometry(),stone:new T.DodecahedronGeometry(1),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
@@ -511,6 +512,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  }
  function update(t,dt,player){
   village.update(t,dt,player)
+  waterFx.update(t,village.environment?.day??1)
   if(w.open)strength=max(0,strength-dt*.72)
   veil.visible=strength>0
   if(veil.visible){

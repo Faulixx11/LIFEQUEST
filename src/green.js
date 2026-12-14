@@ -1,6 +1,7 @@
 // Greenhaven · The valley of the broken ring. All geometry is seeded and generated locally.
 import * as T from 'three'
-import {wilds} from './wilds.js'
+import {wilds,biomeAt} from './wilds.js'
+import {environmentController} from './world-atmosphere.js'
 const {abs,sin,cos,min,max,sqrt,hypot,PI,floor,exp,pow}=Math, TAU=2*PI
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),color=c=>new T.Color(c)
 const saturate=x=>min(1,max(0,x)), smooth=(a,b,x)=>{const v=saturate((x-a)/(b-a));return v*v*(3-2*v)}
@@ -87,6 +88,7 @@ export function green({scene,block,low=false,s={}}){
   }`
  }))
  sky.frustumCulled=false;sky.renderOrder=10;scene.add(sky)
+ const environment=environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour:hour+now.getMinutes()/60,automatic:s.time==='Auto',manual:time,biomeAt:(x,z)=>biomeAt(x,z,s.wilds?.seed??86603)})
  const stone=['#787d7a','#959589','#aaa796','#747c76','#8c8778'],sand=['#dac89d','#bea881','#ead4a6','#bba887'],trunk='#634131',timber='#815136',dark='#4c3840',brass='#dfae55',aqua='#3cdccc'
  const ground=new T.PlaneGeometry(96,96,low?165:305,low?165:305).rotateX(-PI/2)
  const p=ground.attributes.position,colors=[]
@@ -668,7 +670,11 @@ export function green({scene,block,low=false,s={}}){
    drops.position.x+=sin(t*.72)*1.43;a.needsUpdate=true
   })
  }
- const village={height,inside,update(t,dt,player){
+ const village={height,inside,environment:environment.state,update(t,dt,player){
+  environment.update(t,dt,player)
+  const daylight=environment.state.day,dusk=environment.state.dusk
+  water.material.uniforms.brightness.value=.24+.76*daylight+.15*dusk
+  fall.material.uniforms.brightness.value=.31+.69*daylight+.15*dusk
   sun.target.position.copy(player);sun.position.copy(player).addScaledVector(sunvector,74)
   tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
   for(let update of animated)update(t,dt,player)
