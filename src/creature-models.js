@@ -94,18 +94,21 @@ export function buildCatalogModel(root,k,group,sculpt){
   aura.rotation.x=PI/2;aura.visible=false;evolved.visible=false
   const materials=[];root.traverse(o=>{if(o.material?.emissive)materials.push(o.material)})
   const setEvolution=n=>{evolved.visible=n>=3;aura.visible=n>=5}
+  let resting=false,restBlend=0
+  const setRoutine=value=>{resting=!!value}
   const pose=(t,moving,charge,recoil,freeze,flash,phase,spawn)=>{
+    restBlend+=(Number(resting)-restBlend)*.13
     const floating=['moth','kite','lantern','jelly'].includes(k.model)
-    torso.position.y=k.h+sin(t*(floating?3.4:2.6))*(floating?.15:.04)+(moving&&!floating?Math.abs(sin(t*7))*.08:0)
-    torso.rotation.x=-charge*.13+recoil*.16
+    torso.position.y=k.h+sin(t*(floating?3.4:2.6))*(floating?.15:.04)*(1-restBlend*.8)+(moving&&!floating?Math.abs(sin(t*7))*.08:0)-restBlend*(floating?.25:.12)
+    torso.rotation.x=-charge*.13+recoil*.16+restBlend*.12
     head.rotation.y=sin(t*1.6)*.13
     limbs.forEach((g,i)=>{if(k.model==='serpent'){g.position.x=sin(t*4-i*.64)*.23;g.rotation.y=cos(t*4-i*.64)*.32}else g.rotation.x=sin(t*8+i*PI*.5)*(moving?.56:.08)})
-    fins.forEach((g,i)=>{g.rotation.z=sin(t*(floating?6:3)+i*PI)*(.34+charge*.26);g.rotation.y=sin(t*3+i)*.15})
+    fins.forEach((g,i)=>{g.rotation.z=sin(t*(floating?6:3)+i*PI)*(.34+charge*.26)*(1-restBlend*.85);g.rotation.y=sin(t*3+i)*.15})
     orbits.forEach(g=>g.rotation.z=t*.4)
     if(k.bossTier){evolved.visible=phase>=2;aura.visible=phase>=3}
     aura.rotation.z=t*.55
     for(const m of materials){m.emissive.setHex(flash?0xffebbe:freeze?0x53dfff:charge?accent:0);m.emissiveIntensity=flash?.8:freeze?.5:charge*.6}
     root.scale.setScalar(spawn*(k.bossTier?(k.bossTier==='major'?1.5:1.23):1))
   }
-  return {root,pose,setEvolution}
+  return {root,pose,setEvolution,setRoutine}
 }

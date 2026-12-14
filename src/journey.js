@@ -213,6 +213,7 @@ export function journeyPage(page, arg, api, travel) {
         c.npc + ' · ' + c.role,
         card(j.won ? c.ending : c.story) +
           card(c.route) +
+          nav('Kartografenauftrag','fieldwork',c.id) +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
             j.met = true
             save()

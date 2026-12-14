@@ -4,6 +4,7 @@ import {progress} from './archive.js'
 import {biomeAt} from './wilds.js'
 import {creatureCatalog,newPactIds,habitatVariant,creaturePattern,fieldObservation} from './creature-catalog.js'
 import {buildCatalogModel} from './creature-models.js'
+import {ecologyEnvironment,routineSample,routineLabels,companionHint,hintText} from './creature-ecology.js'
 
 // The groups in these models are rigid animation bones. Combine their coloured
 // surfaces once per bone so the antlers and individual leaves cost two draws.
@@ -522,6 +523,8 @@ export function creature(parent,type,aspect){
 
 export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals}){
   const root=group(scene),enemies=[],effects=[],resources=new Set()
+  const environment=ecologyEnvironment(s),hinted=new Set(),streamed=new Map()
+  let hintCooldown=0
   const cfg=()=>s.rpg||{},bonus=k=>+cfg()[k]||0,skill=k=>cfg().skills?.includes(k)
   const maxHealth=()=>100+bonus('vitality')+min(35,progress(s.xp||0).level-1)
   const durations=[.39,4,10,1.15],cooldowns=[0,0,0,0]
@@ -576,7 +579,9 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   cover.visible=false
   function add(type,x,z,options={}){
     const {scale=1}=options
-    if(off||!Object.hasOwn(species,type))return
+    if(off||!Object.hasOwn(species,type)||!Number.isFinite(x)||!Number.isFinite(z))return
+    const slot=options.type===type&&options.x===x&&options.z===z?x+','+z:null
+    if(slot!==null&&streamed.has(slot))return streamed.get(slot)
     // field.stream passes the original descriptor; authored encounters do not.
     if(!dungeon&&!chapter&&options.variant!==false&&options.type===type&&options.x===x&&options.z===z){
       const seed=s.wilds?.seed
@@ -592,8 +597,9 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const shadow=particle(base,0x15122e,isBoss(type)?1.5:type==='golem'?.9:.6,model.root,.26)
     shadow.renderOrder=0;shadow.rotation.x=-PI/2;shadow.position.y=.044
     const e={...model,type,k,p,home:p.clone(),hp:k.hp,phase:1,wind:null,lock:0,freeze:0,
-      combo:0,active:false,seed:x*2.37+z,flash:0,opening:0,age:0,observation:0}
+      combo:0,active:false,seed:x*2.37+z,flash:0,opening:0,age:0,observation:0,slot,activity:null,habitat:typeof options.biome==='string'?options.biome:chapter?.id??biomeAt(x,z,s.wilds?.seed).id}
     enemies.push(e)
+    if(slot!==null)streamed.set(slot,model.root)
     model.pose(0,false,0,0,0,0,1,.04)
     return model.root
   }
@@ -610,6 +616,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const e=enemies.find(m=>m.root===model)
     if(!e)return false
     endWind(e);enemies.splice(enemies.indexOf(e),1);e.hp=0
+    if(e.slot!==null)streamed.delete(e.slot)
     release(model)
     return true
   }
@@ -646,6 +653,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     burst(at,ice?frost:exposed?amber:aqua,6,.63)
     if(!e.hp){
       endWind(e);enemies.splice(enemies.indexOf(e),1)
+      if(e.slot!==null)streamed.delete(e.slot)
       burst(at,e.k.tint,isBoss(e.type)?38:17,isBoss(e.type)?4.2:1.55)
       wave(e.p,e.k.tint,2)
       const y=e.p.y
@@ -871,13 +879,22 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     return progress
   }
-  function updateEnemy(e,dt){
+  function updateEnemy(e,dt,sceneTime){
     const {p,root:o,type,k}=e,boss=isBoss(type)
     const d=dist(player,p)
     o.visible=d<43
-    if(!o.visible&&!e.active)return
+    if(!o.visible&&!e.active){e.observation=0;return}
     e.age+=dt;e.flash=max(0,e.flash-dt)
     const blocked=gated(e)
+    const routine=!dungeon&&!boss?routineSample(type,{time:sceneTime,seed:s.wilds?.seed,home:e.home,position:p,player,environment}):null
+    e.activity=routine?.activity??null
+    const bond=activeBond(s),hint=companionHint(bond)
+    if(!dungeon&&!boss&&!blocked&&hint&&hintCooldown<=0&&s.fauna&&!s.fauna.seen.includes(type)&&!hinted.has(type)&&d>=13&&d<=hint.range&&Math.abs(player.y-p.y)<5){
+      hinted.add(type);hintCooldown=5
+      toast(hintText(bond,hint.kind,k.name,d));sound('tap')
+      wave(p,bond.tint,hint.kind==='wind'?2.8:1.6,.9)
+      if(hint.kind==='light')burst(p.clone().add(vec(0,k.h,0)),bond.tint,8,1.1)
+    }
     if(!blocked&&(d<13||e.active)&&isDiscoverable(type)&&s.fauna&&!s.fauna.seen.includes(type)){
       s.fauna.seen.push(type);save()
       toast(k.name+' gesichtet · Bestiarium')
@@ -888,7 +905,11 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       const observed=s.fauna.observed??(s.fauna.observed=[])
       if(!e.active&&!blocked&&d>=(k.behavior==='territorial'?5.2:3.2)&&d<=range&&Math.abs(player.y-p.y)<3&&casting===0&&!observed.includes(type)&&!s.bestiary?.includes(type)){
         e.observation+=dt
-        if(e.observation>=seconds){observed.push(type);save();toast(k.name+' beobachtet · Runensiegel verfügbar')}
+        if(e.observation>=seconds){
+          observed.push(type)
+          if(routine){s.fauna.fieldNotes??={};s.fauna.fieldNotes[type]={activity:routine.activity,day:environment.day,weather:environment.weather,habitat:e.habitat}}
+          save();toast(k.name+' beobachtet · Runensiegel verfügbar')
+        }
       }else e.observation=0
     }
     const trigger=k.model&&!boss?(k.behavior==='territorial'?5:3):k.reach
@@ -927,6 +948,16 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
           if(hypot(x,z)>.05){move(p,x*dt,z*dt);moving=true}
         }
       }
+    }else if(routine&&!blocked){
+      const dx=routine.dx*dt,dz=routine.dz*dt
+      const px=p.x,pz=p.z
+      if(hypot(dx,dz)>.001)move(p,dx,dz)
+      moving=hypot(p.x-px,p.z-pz)>.0001
+      if(moving||routine.focus){
+        const a=routine.focus?Math.atan2(player.x-p.x,player.z-p.z):Math.atan2(p.x-px,p.z-pz)
+        const da=a-o.rotation.y;o.rotation.y+=Math.atan2(sin(da),cos(da))*min(1,dt*4)
+      }
+      e.setRoutine?.(routine.resting&&!moving)
     }else{
       const roam=k.behavior==='sentinel'?.2:k.behavior==='orbit'?1.8:1
       let dx=e.home.x+sin(t*.72)*.89*roam-p.x,dz=e.home.z+cos(t*.41)*.46*roam-p.z
@@ -937,6 +968,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       if(!boss&&hypot(dx,dz)>.13){move(p,dx*dt*.61,dz*dt*.61);moving=!!k.model}
       o.rotation.y=k.behavior==='curious'&&d<9?Math.atan2(player.x-p.x,player.z-p.z):.37*sin(t*.73)
     }
+    if(e.active||!routine||blocked)e.setRoutine?.(false)
     p.y=height(p.x,p.z)
     e.pose(t,moving,charge,e.opening,e.freeze,e.flash,e.phase,min(1,.26+e.age*2.35))
   }
@@ -979,7 +1011,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         if(off)return
       }
     }
-    for(const e of enemies)updateEnemy(e,dt)
+    hintCooldown=max(0,hintCooldown-dt)
+    for(const e of enemies)updateEnemy(e,dt,t)
     quiet=enemies.some(e=>e.active)?0:quiet+dt
     if(!hp){
       flush();enemies.forEach(resetEnemy)
@@ -991,12 +1024,12 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function status(){
     const e=nearest()
     return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
-      target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),
-        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/fieldObservation(e.k,activeBond(s)).seconds))+' %':e.k.guard?'Runenmantel · Auf Öffnung warten':'')}:null}
+      target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),activity:e.active?null:e.activity,
+        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/fieldObservation(e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}
   }
   function clear(){
     off=true;root.removeFromParent();flush()
-    enemies.length=0
+    enemies.length=0;streamed.clear();hinted.clear()
     for(const g of resources)g.dispose()
     resources.clear();materials.clear()
   }
