@@ -1,10 +1,11 @@
+import {initEconomy} from './economy.js'
 import {initVoyages} from './voyages.js'
 
 // A correction can never claw back materials already spent on an unlock. Only
 // an unchanged, most recent economy snapshot can be rolled back in this session.
 const undo = new WeakMap()
 const budgetKeys = ['experiences','essence','treasure','key','creative','points','materials','counts','owned','opened','skills']
-const baseKeys = ['xp','coins','wood','stone','skills','receipts','zone','boss']
+const baseKeys = ['xp','coins','wood','stone','skills','receipts','zone','boss','pack','artifacts']
 const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj[k]]))
 const budget = s => structuredClone({base:pick(s,baseKeys),rpg:pick(s.rpg,budgetKeys)})
 
@@ -19,6 +20,7 @@ function validDate(value) {
 export function initActivity(s) {
  const r=s.rpg
  initVoyages(r)
+ initEconomy(s)
  for (const k of ['favorites','paused','claims']) {
   r[k]??=[]
   if(!Array.isArray(r[k]))throw Error('Ungültiger Lebenspfad')

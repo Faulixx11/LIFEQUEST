@@ -1,0 +1,167 @@
+// Trade prices are also the source of truth for the market's labels.
+// Crafted meals, tokens and water cannot be sold back to the merchant.
+export const goods={
+ wood:['Holz',4],stone:['Stein',5],ore:['Sternenerz',10],thread:['Lichtfaden',10],
+ crystal:['Runenkristall',10],herb:['Mondkraut',10],food:['Reisebrot',6],water:['Quellwasser'],
+ stew:['Waldtopf'],silver:['Silber',14],gem:['Edelstein',20],frost:['Frostkristall',18],
+ storm:['Sturmkristall',18],moon:['Mondstein',16],star:['Sternensplitter',24],
+ token:['Talsiegel'],coins:['Gold'],essence:['Lebensessenz']
+}
+const initialPack={food:2,water:2,stew:0,silver:0,gem:0,frost:0,storm:0,moon:0,star:0,token:0}
+const initialVitals={food:100,water:100,temperature:20,buff:0}
+const artifacts={
+ heart:['Herz des Waldes',{essence:2,herb:1},'Halbiert den Verbrauch von Sättigung auf Reisen.'],
+ eye:['Auge des Sturms',{storm:1,frost:1,silver:1},'Schützt vor zusätzlichem Verbrauch durch Hitze und Kälte.'],
+ compass:['Kompass der Ewigkeit',{moon:1,gem:1,star:1},'Verrät die nächste verborgene Station am Ostweg.'],
+ crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
+}
+export function initEconomy(s){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment}})){
+  const obj=s[key]??={}
+  if(typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
+  for(const [id,base] of Object.entries(defaults)){
+   const n=obj[id]??=base
+   const valid=key==='artifacts'?typeof n==='boolean':key==='pack'?Number.isSafeInteger(n)&&n>=0:
+    Number.isFinite(n)&&n>=(id==='temperature'?-50:0)&&n<=(id==='buff'?600:100)
+   if(!valid)throw Error('Ungültige Reisedaten')
+  }
+ }
+}
+function bag(s,id){
+ if(Object.hasOwn(initialPack,id))return s.pack
+ if(['wood','stone','coins'].includes(id))return s
+ if(id==='essence')return s.rpg
+ return s.rpg.materials
+}
+export function gather(s,id){
+ if(!Object.hasOwn(goods,id))return ''
+ const b=bag(s,id)
+ if(!Number.isSafeInteger(b[id]+1))return ''
+ b[id]++
+ return goods[id][0]
+}
+export function fragment(s){
+ if(s.wilds)s.wilds.fragment=true
+ s.artifacts.fragment=true
+ return 'Herzsplitter von Sylvar'
+}
+const gifts={
+ Lernen:'star',Sprachen:'moon',Musik:'storm',Kreativität:'gem',Entdeckung:'token',
+ Erholung:'moon',Natur:'frost',Kochen:'food',Kultur:'star',Schule:'silver',
+ 'Persönliche Projekte':'silver',Bewegung:'storm'
+}
+export function questLoot(s,q){
+ const id=Object.hasOwn(gifts,q.cat)?gifts[q.cat]:'token'
+ const message='+1 '+gather(s,id)
+ return id==='token'?message:message+' · +1 '+gather(s,'token')
+}
+
+// Called with actual distance travelled. Menus, standing still and offline
+// time never contribute. Exhaustion can slow regeneration but cannot kill.
+const climate={frost:-12,peak:-6,storm:-6,moon:8,shadow:5,sun:38,dragon:41,coast:26}
+export function travel(s,meters,region){
+ if(!Number.isFinite(meters)||meters<=0)return
+ const v=s.survival
+ v.temperature=Object.hasOwn(climate,region)?climate[region]:20
+ const cold=v.temperature<0&&!s.artifacts.eye&&!['moon','lattice'].includes(s.rpg.armor)
+ const hot=v.temperature>=35&&!s.artifacts.eye&&s.rpg.armor!=='tempest'
+ v.food=Math.max(0,v.food-meters*(cold?2:1)/(s.artifacts.heart?32:16))
+ v.water=Math.max(0,v.water-meters*(hot?2:1)/12)
+ v.buff=Math.max(0,v.buff-meters)
+}
+const recipes={
+ cook:['Waldtopf kochen',{wood:1,food:1,herb:1},{stew:1}],
+ bread:['Reisebrot backen',{wood:1,stone:1},{food:2}],
+ rune:['Runen schleifen',{stone:2,wood:1},{crystal:2}],
+ weave:['Lichtfaden spinnen',{silver:1},{thread:2}],
+ polish:['Erz veredeln',{ore:1,stone:2},{silver:1}],
+ seal:['Talsiegel prägen',{silver:1,wood:2},{token:1}],
+ parcel:['Talhandel',{token:1},{ore:1,herb:1}]
+}
+export function transact(s,action,id){
+ const v=s.survival,a=s.artifacts
+ let cost={},reward={},effect={}
+ if(action==='buy'||action==='sell'){
+  const price=Object.hasOwn(goods,id)&&goods[id][1]
+  if(!price)return false
+  if(action==='buy'){cost={coins:price};reward={[id]:1}}
+  else {cost={[id]:1};reward={coins:Math.floor(price/2)}}
+ }else if(action==='craft'&&Object.hasOwn(recipes,id)){
+  if(id==='rune'&&!a.crown)return false
+  ;[,cost,reward]=recipes[id]
+ }else if(action==='restore'&&Object.hasOwn(artifacts,id)){
+  if(a[id]||(id==='heart'&&!a.fragment))return false
+  cost=artifacts[id][1]
+ }else if(action==='rest'){
+  effect={food:Math.max(v.food,50),water:100,temperature:20}
+  reward.water=Math.max(0,3-s.pack.water)
+ }else if(action==='inn'){
+  cost.coins=12
+  effect={food:100,water:100,temperature:20,buff:600}
+ }else if(action==='use'&&['food','water','stew'].includes(id)){
+  cost[id]=1
+  if(id==='stew')effect={food:100,water:100,buff:600}
+  else effect[id]=Math.min(100,v[id]+50)
+ }else return false
+ if(Object.keys(effect).length&&!Object.entries(effect).some(([k,n])=>v[k]!==n)&&!reward.water)return false
+ const changes=Object.entries({...cost,...reward}).map(([k])=>[bag(s,k),k,bag(s,k)[k]-(cost[k]||0)+(reward[k]||0)])
+ if(changes.some(([,k,n])=>!Number.isSafeInteger(n)||n<0))return false
+ for(const [b,k,n] of changes)b[k]=n
+ Object.assign(v,effect)
+ if(action==='restore')a[id]=true
+ return true
+}
+function hint(s){
+ const sites=s.wilds?.collected||[]
+ if(!sites.includes('herb'))return 'Gehe vom Dorf nach Osten zum Kräuterplatz (32, 10).'
+ if(!sites.includes('chest'))return 'Schaue südlich des Ostwegs am Fels nach (52, 17).'
+ if(!s.artifacts.fragment)return 'Sylvar wacht am Ostweg (72, 10).'
+ if(!s.wilds?.open)return 'Folge dem Ostweg zur Barriere (98, 10).'
+ return 'Hinter der Barriere liegt der Tempelzugang (118, 10).'
+}
+const pages={supplies:'Reisevorräte',market:'Talmarkt',camp:'Lagerfeuer',artifacts:'Artefakte'}
+const list=obj=>Object.entries(obj).filter(([id])=>Object.hasOwn(goods,id)).map(([id,n])=>n+' '+goods[id][0]).join(' · ')
+export function economyPage(page,arg,api){
+ if(!Object.hasOwn(pages,page))return false
+ const {s,btn,nav,row,card,toast,panel,save,go}=api
+ const v=s.survival
+ function button(label,action,id){
+  return btn(label,()=>{
+   if(!transact(s,action,id))return toast(['rest','use','inn'].includes(action)?'Vorrat fehlt oder Figur bereits versorgt.':'Dafür fehlen noch Ressourcen.')
+   save()
+   go(page,arg,true)
+   toast('✓ '+label)
+  },'soft')
+ }
+ let html=card('<b>'+s.coins+' Gold · '+s.rpg.essence+' Essenz · '+s.pack.token+' Talsiegel</b>'+
+  '<p>Sättigung '+Math.ceil(v.food)+' % · Wasser '+Math.ceil(v.water)+' % · '+v.temperature+' °C</p>'+
+  (v.buff>0?'<small>Waldkraft · noch '+Math.ceil(v.buff)+' m</small>':'')+
+  row(...Object.entries(pages).filter(([id])=>id!==page).map(([id,label])=>nav(label,id))),'accent')
+ if(page==='supplies'||page==='camp'){
+  html+=card('<h3>Unterwegs</h3><p>Nur deine Spielfigur verbraucht Vorräte beim Gehen. Bei leerem Vorrat erholt sich die Ausdauer langsamer. Eine Rast ist immer möglich.</p>'+
+   '<small>Brot oder Wasser geben je 50 Punkte. Waldtopf füllt beides auf und stärkt die Ausdauerregeneration auf 600 m.</small>'+
+   row(...['food','water','stew'].map(id=>button(goods[id][0]+' × '+s.pack[id],'use',id))))
+  if(page==='camp'){
+   html+=card('<h3>Am Feuer</h3><p>Raste kostenfrei, um die Sättigung auf mindestens 50 zu bringen und Wasser sowie drei Flaschen aufzufüllen. Im Gasthaus erhältst du volle Vorratswerte und Waldkraft.</p>'+
+    row(button('Rasten & auffüllen','rest'),button('Gasthaus · 12 Gold','inn')))
+   for(const [id,[name,cost,reward]] of Object.entries(recipes)){
+    if(id==='rune'&&!s.artifacts.crown)continue
+    html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(reward)+'</p>'+button(name,'craft',id))
+   }
+  }else html+=card('<h3>Im Gepäck</h3><p>'+list({wood:s.wood,stone:s.stone,...s.rpg.materials,...s.pack})+'</p>'+
+   '<small>Bei Frost schützen Mondstahl-Rüstung oder Kristallmantel, bei Hitze die Windweste. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
+ }else if(page==='market'){
+  html+='<p>Feste Preise in Gold. Talsiegel lassen sich am Feuer gegen Sternenerz und Mondkraut tauschen.</p>'
+  for(const [id,[name,price]] of Object.entries(goods))if(price)
+   html+=card('<b>'+name+' × '+bag(s,id)[id]+'</b>'+row(button('Kaufen · '+price,'buy',id),button('Verkaufen · '+Math.floor(price/2),'sell',id)))
+ }else{
+  for(const [id,[name,cost,desc]] of Object.entries(artifacts)){
+   const unlocked=s.artifacts[id]
+   html+=card('<h3>'+(unlocked?'✓ ':'◇ ')+name+'</h3><p>'+desc+'</p>'+
+    (unlocked?(id==='compass'?hint(s):'Aktiv'):('<small>'+(id==='heart'?(s.artifacts.fragment?'✓ ':'◇ ')+'Herzsplitter von Sylvar am Ostweg · ':'')+list(cost)+'</small>'+row(button('Rekonstruieren','restore',id)))))
+  }
+  html+=row(nav('Passende Erlebnisse','daily'),nav('Schatzkammer','vault'))
+ }
+ panel(pages[page],html)
+ return true
+}

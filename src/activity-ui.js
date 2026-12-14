@@ -7,7 +7,7 @@ export function activityPage(arg,api,{list,grant,materialNames,milestones,detail
  const r=s.rpg, today=localDay()
  const open=a=>go('daily',a,true)
  const link=(text,a,style)=>nav(text,'daily',a,style)
- const tabs=()=>row(link('Dauerquests'),link('Verlauf','history'),link('Favoriten','favorites'),link('Pausiert','paused'),link('Reale Kampagnen',{voyage:'list'}))
+ const tabs=()=>row(link('Dauerquests'),link('Verlauf','history'),link('Favoriten','favorites'),link('Pausiert','paused'),link('Reale Kampagnen',{voyage:'list'}),nav('Abenteuer finden','generator'))
  const q=list.find(x=>x.id===arg)
  const details=h=>field('Dauer in Minuten (optional)','minutes',h?.minutes??'','number','min="1" max="1440"')+
   field('Ergebnis (optional)','result',h?.result,'text','maxlength="180"')+
@@ -75,6 +75,14 @@ export function activityPage(arg,api,{list,grant,materialNames,milestones,detail
  visible.sort((a,b)=>Number(favorite(b))-Number(favorite(a)))
  view('Dauerquests',row(link('+ Eigene Dauerquest','new',''),nav('Lebenspfad','reality'))+tabs()+
   '<p>Jede Einheit darf ins Tagebuch. Pro Quest gibt es einen Tages- oder Wochenbonus. Für Lernen, Schule und Bewegung gelten je drei Tagesboni, insgesamt zehn für Dauerquests. Längere Einheiten geben keine zusätzlichen Punkte.</p>'+
+  (arg===undefined||arg===null?'<details><summary>Direkt eintragen · heute</summary><p>Wähle nur, was du bereits erlebt hast. Für Notizen oder ein anderes Datum öffne die jeweilige Quest.</p>'+row(...visible.filter(x=>!rewardLimit(s,x,today)).slice(0,5).map(x=>{
+   const uid=crypto.getRandomValues(new Uint32Array(4)).join('-')
+   return btn(esc(x.title)+' · +'+x.points+' XP',()=>{
+    const {entry,error}=recordActivity(s,x,{on:today,uid},grant)
+    if(error)return toast(error)
+    refresh();open('history');toast(entry.xp?'+'+entry.xp+' XP · '+entry.reward.bonus:entry.reason)
+   },'soft')
+  }))+'</details>':'')+
   (visible.map(x=>{
     const reason=rewardLimit(s,x,today)
     return card('<h4>'+(favorite(x)?'★ ':'')+esc(x.symbol||'✦')+' '+esc(x.title)+'</h4><small>'+esc(x.cat)+' · '+(r.counts[x.id]||0)+'× belohnt</small>'+

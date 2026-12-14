@@ -78,12 +78,12 @@ try{
   click('+ Erinnerung')
   document.querySelector('#body [name=title]').value='Mein Inselbild'
   click('Eintrag speichern')
-  click('Im Museum ausstellen')
-  click('Museum betreten')
+  click('In Galerie zeigen')
+  click('Galerie öffnen')
  })
  assert.equal(JSON.parse(await read(p)).journal[0].exhibit,true)
- assert.equal(await p.locator('#dock button').count(),7)
- await snapshot(p,'museum')
+ assert.match(await p.locator('#body').innerText(),/Mein Inselbild/)
+ await snapshot(p,'gallery')
  await p.context().close()
  for(const zone of ['coast','tide','peak','storm']){
   const area=await open(zone,zone==='coast'?390:720,zone==='coast'?800:460)

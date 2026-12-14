@@ -1,3 +1,6 @@
+import {journeys} from './inspiration.js'
+
+const supplies=[['ore','Sternenerz'],['thread','Lichtfaden'],['herb','Mondkraut'],['crystal','Runenkristall']]
 // Each stage offers equivalent paths. Choices are saved independently of rewards.
 export const voyages=[
  {
@@ -29,10 +32,13 @@ export const voyages=[
    ['Schreibe einen kurzen Dialog über eine ungewöhnliche Frucht.','Spiele beide Seiten eines Gesprächs an einem Marktstand.'],
    ['Gestalte eine zweisprachige Postkarte vom Markt.','Erzähle die Begegnung noch einmal mit einem anderen Ende.']
   ]
- }
+ },
+ ...journeys
 ]
 
 export function initVoyages(r){
+ r.stageRewards??={}
+ if(typeof r.stageRewards!=='object'||Array.isArray(r.stageRewards))throw Error('Ungültige Etappenboni')
  r.voyages??=[]
  r.routes??={}
  if(!Array.isArray(r.voyages)||typeof r.routes!=='object'||Array.isArray(r.routes))throw Error('Ungültige Abenteuer')
@@ -43,6 +49,8 @@ export function initVoyages(r){
  }
  for(const v of [...voyages,...r.voyages]){
   const choices=r.routes[v.id]??[]
+  const paid=r.stageRewards[v.id]??0
+  if(!Number.isInteger(paid)||paid<0||paid>=2**v.steps.length)throw Error('Ungültige Etappenboni')
   if(!Array.isArray(choices)||choices.length>v.steps.length||!choices.every((n,i)=>Number.isInteger(n)&&v.steps[i][n]))throw Error('Ungültige Wahl')
  }
 }
@@ -80,17 +88,28 @@ export function voyagePage(id,api){
  const choices=r.routes[id]??[],n=choices.length,done=s.receipts[id]
  function choose(i){
   if(done||s.receipts[id]||choices.length!==n)return
-  choices.push(i);r.routes[id]=choices;save();show(id)
+  choices.push(i)
+  r.routes[id]=choices
+  if(voyages.includes(v)&&!(paid & (1<<n))){
+   const [key]=supplies[n]
+   r.materials[key]++
+   r.stageRewards[id]=paid | (1<<n)
+  }
+  save();show(id)
  }
  function finish(){
   const note=choices.map((choice,i)=>v.steps[i][choice]).join(' · ')
-  if(award({id,title:v.title,cat:v.cat,note,points:75,epic:true,repeat:false}))show(id)
+  if(award({id,title:v.title,cat:v.cat,guild:v.guild,note,points:75,epic:true,repeat:false}))show(id)
  }
+ // Older saves can start midway without any earlier stage rewards.
+ const paid=r.stageRewards[id]||0
+ const bonus=i=>voyages.includes(v)&&!(paid & (1<<i))?' · +1 '+supplies[i][1]:''
  panel(v.title,card('<small>'+esc(v.guild)+' · '+n+' / '+v.steps.length+'</small><p>'+esc(v.story)+'</p>','accent')+
   choices.map((choice,i)=>card('✓ '+esc(v.steps[i][choice]))).join('')+
   (done?card('Abgeschlossen · Im Erinnerungsbuch gespeichert.'):
-   (n<v.steps.length?'<h3>Welche Variante hast du erlebt?</h3>'+v.steps[n].map((step,i)=>card('<p>'+esc(step)+'</p>'+btn('Diese Etappe bestätigen',()=>choose(i)))).join(''):
+   (n<v.steps.length?'<h3>Welche Variante hast du erlebt?'+bonus(n)+'</h3>'+v.steps[n].map((step,i)=>card('<p>'+esc(step)+'</p>'+btn('Diese Etappe bestätigen',()=>choose(i)))).join(''):
     btn('Kampagne abschließen · 75 XP',finish))+
    (n?row(btn('Letzte Wahl zurücknehmen',()=>{choices.pop();save();show(id)},'soft')):''))+
+  (paid?card('<small>Etappenfunde · '+supplies.filter((_,i)=>paid & (1<<i)).map(x=>x[1]).join(' · ')+'</small><p>Die Funde bleiben bei einer Korrektur erhalten. Jede Etappe gibt ihren Fund nur einmal.</p>'+nav('Zur Schmiede','forge')):'')+
   row(link('Alle Kampagnen','list')))
 }

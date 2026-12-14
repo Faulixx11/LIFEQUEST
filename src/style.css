@@ -153,3 +153,94 @@ body.adventure{--ink:#243244;--deep:#236462;--paper:#fffaed}
 .quickOnly #hud,.quickOnly #scene{display:none}
 .quickOnly #close{width:auto;font-size:14px}
 .quickOnly #close::before{content:'3D-Welt öffnen ';font-size:14px}
+
+/* Reisebuch */
+.adventure #panel{border-radius:14px;border:2px solid #bc9e67;background:linear-gradient(112deg,#fffdf0,#f6eed6);box-shadow:0 12px 64px #07162066,0 0 0 5px #16363a}
+.adventure .bar{background:linear-gradient(100deg,#12383e,#15504c);color:#fff3cb;border-bottom:3px double #cda757}
+.adventure .bar button{background:#123538;color:#fff4d5;border:1px solid #c5a36d}
+.adventure #title,#folio :is(h2,h3){font-family:Georgia,serif;letter-spacing:.02em}
+.adventure #body button,.adventure .card{border-radius:9px}
+.adventure #panel:has(#folio){width:min(1040px,96vw);margin:auto;inset:0;height:min(800px,94dvh);max-height:100dvh}
+#panel:has(#folio) #body{padding:0}
+#folio{display:grid;grid-template-columns:40% 60%;min-height:100%;font-size:14px}
+#folio section{padding:22px;min-width:0}
+.travel{text-align:center;background:linear-gradient(90deg,#d9ba7638,transparent 7%,transparent 93%,#74572c25);border-right:1px solid #bca87c}
+.crest{color:#865d24;font:700 12px system-ui;letter-spacing:.15em;text-transform:uppercase;margin-bottom:12px}
+#folio progress{width:90%;height:9px;accent-color:#287c73;display:block;margin:10px auto 4px}
+.purse{display:flex;justify-content:center;gap:14px;background:#13363b;color:#ffdd85;padding:8px 14px;margin:12px auto;border-radius:20px;font-variant-numeric:tabular-nums}
+.purse span:nth-child(2){color:#72eed3}
+.purse span:last-child{color:#edc1ff}
+#folio .folioLine{display:block;width:100%;background:transparent;text-align:left;color:#223a39;padding:10px 6px;border-bottom:1px solid #cbb27d66;border-radius:0;font-size:15px}
+.folioLine span{display:block;font:700 10px system-ui;letter-spacing:.13em;text-transform:uppercase;color:#80602a;margin-bottom:4px}
+#folio details{text-align:left;padding:12px 6px}
+#folio summary{cursor:pointer;color:#16625b}
+#folio .contents h3{margin:0 0 10px;font-size:22px}
+.bookTools{display:grid;grid-template-columns:1fr 30% 21%;gap:5px;margin-bottom:12px}
+.bookTools :is(input,select){border-radius:7px;padding:8px}
+#chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#folio .leafLink{display:grid;grid-template-columns:24px 1fr;gap:1px 5px;padding:10px 8px;color:#164442;text-align:left;background:#fffdf5;border:1px solid #deceab;box-shadow:0 2px 3px #89642811;align-content:center}
+#folio .leafLink:before{content:attr(data-n);grid-row:span 2;color:#957341;font:16px Georgia}
+#folio .leafLink:hover,#folio .folioLine:hover{background:#f9e9bd}
+.leafLink small{font-size:12px}
+@media(min-width:781px){
+ #folio{height:100%}
+ #folio section{overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:780px){
+ .adventure #panel:has(#folio){width:100%;height:100dvh;border-radius:0}
+ #folio{display:block}
+ #folio section{padding:15px}
+ #folio .travel{border-bottom:3px double #c4a66a}
+ #folio .folioLine{font-size:14px;padding:7px}
+ #folio .leafLink{display:block;padding:9px;font-size:13px}
+ #folio .leafLink:before{font-size:12px;margin-right:5px}
+ .leafLink small{display:block;margin-top:3px}
+}
+
+/* Weltanzeige */
+#vitals .face{width:40px;height:40px;flex:none;border-radius:50%;background:#c9e8ca;border:1px solid #ffd28b;overflow:hidden}
+.face svg{width:100%;height:100%}
+#vitals button:first-child{padding:8px;gap:7px}
+#vitals b{flex:none;font-size:15px;width:28px;height:28px}
+#health,#mana,#energy,.levelXP{height:6px;border-radius:3px;margin-top:3px;box-shadow:0 1px 3px #101e2da6}
+#mana{background:#69bfff;border:1px solid #c3ecff}
+.levelXP{background:#ffcf6a;height:3px}
+#realmUI #values{display:block;letter-spacing:.06em;font-size:12px;text-align:center;text-shadow:0 1px 3px #041e2a,0 0 5px black;color:white}
+#realmUI #survival{display:block;padding:5px;text-align:center;font:600 12px system-ui;white-space:pre}
+#survival:empty{display:none!important}
+#realmUI #objective{top:26px;left:50%;translate:-50% 0;text-align:center;border:1px solid #ddbd77;border-radius:7px;background:linear-gradient(120deg,#102635ed,#143e43e8);max-width:38vw;line-height:1.35}
+#objective:before{content:attr(data-place);display:block;text-transform:uppercase;letter-spacing:.1em;color:#ffda8d;font:700 11px/1.5 system-ui;margin-bottom:3px}
+#objective small{display:none}
+#realmUI #wallet{position:absolute;right:26px;top:182px;margin:0;font-size:13px;gap:10px;border-radius:18px;color:#ffdc84;padding:7px 12px}
+#realmUI #quickLog{top:228px}
+#foe{top:19%}
+#quick button:first-child:after{content:'H';position:absolute;right:5px;top:3px;font-size:10px}
+#quick button:first-child{position:relative}
+@media(max-width:850px){
+ #realmUI #wallet{top:125px;right:10px;padding:6px;gap:6px;font-size:11px}
+ #realmUI #quickLog{top:163px;right:10px}
+ #realmUI #objective{top:12px;max-width:40vw}
+ #vitals .face{width:30px;height:30px}
+ #vitals button:first-child{padding:4px;gap:4px}
+ #vitals b{width:23px;height:23px;font-size:13px}
+ #realmUI #survival,#realmUI #values{font-size:10px}
+ #quick button:first-child:after{display:none}
+}
+@media(max-width:600px){
+ #realmUI #objective{left:12px;translate:none;top:145px;width:calc(100vw - 150px);max-width:none;text-align:left;font-size:12px}
+ #objective:before{font-size:9px;letter-spacing:.025em}
+ #foe{top:30%}
+ #quick button{width:20vw}
+ #powers{bottom:83px}
+ #joystick{bottom:92px}
+ #near{bottom:32%}
+}
+@media(max-height:500px){
+ #realmUI #radar{height:76px;width:76px;top:8px}
+ #realmUI #wallet{top:102px}
+ #realmUI #quickLog{top:140px}
+ #realmUI #objective{top:10px;left:50%;translate:-50% 0;max-width:36vw}
+ #foe{top:26%;width:35%}
+ #joystick{bottom:72px}
+ #near{bottom:26%;width:40%}
+}

@@ -1,5 +1,6 @@
 // Greenhaven · The valley of the broken ring. All geometry is seeded and generated locally.
 import * as T from 'three'
+import {wilds} from './wilds.js'
 const {abs,sin,cos,min,max,sqrt,hypot,PI,floor,exp,pow}=Math, TAU=2*PI
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),color=c=>new T.Color(c)
 const saturate=x=>min(1,max(0,x)), smooth=(a,b,x)=>{const v=saturate((x-a)/(b-a));return v*v*(3-2*v)}
@@ -15,7 +16,7 @@ const pathDist=(x,z)=>min(abs(x-road(z)),abs(z-10-.8*sin(x*.32))+.65,abs(z+19+2*
 const crossings=[0,-23,23]
 const bridge=(x,z)=>crossings.some(u=>abs(x-u)<(u===0?2.54:1.55)&&abs(z-river(u))<3.92)
 function land(x,z){
- const d=waterDist(x,z), f=smooth(1.58,4.2,d)
+ const d=waterDist(x,z), f=max(smooth(1.58,4.2,d),smooth(42,48,abs(x)))
  const valley=smooth(3,24,abs(x)),foothills=smooth(26,52,hypot(x,z))
  const uneven=sin(.22*x-.18*z)*.55+.48*cos(.33*z+.21*x)+.19*sin(.8*x+.34*z)
  const grassy=1.4+uneven+(noise(.1*x,.1*z)-.5)*2.1
@@ -33,7 +34,7 @@ function height(x,z){
  }
  return land(x,z)
 }
-const inside=(x,z)=>abs(x)<44&&abs(z)<44&&hypot(x,z)<52&&(bridge(x,z)||waterDist(x,z)>2.57)
+const inside=(x,z)=>abs(x)>45||(bridge(x,z)||waterDist(x,z)>2.57)
 const glNoise=`
 float random(vec2 p) {
  vec3 x = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -86,7 +87,7 @@ export function green({scene,block,low=false,s={}}){
  }))
  sky.frustumCulled=false;sky.renderOrder=10;scene.add(sky)
  const stone=['#787d7a','#959589','#aaa796','#747c76','#8c8778'],sand=['#dac89d','#bea881','#ead4a6','#bba887'],trunk='#634131',timber='#815136',dark='#4c3840',brass='#dfae55',aqua='#3cdccc'
- const ground=new T.PlaneGeometry(136,136,low?165:305,low?165:305).rotateX(-PI/2)
+ const ground=new T.PlaneGeometry(96,96,low?165:305,low?165:305).rotateX(-PI/2)
  const p=ground.attributes.position,colors=[]
  const grassDark=color(snow?'#b0c7d7':autumn?'#94743e':'#3e7956'),grassLight=color(snow?'#f0fcff':autumn?'#e4be54':'#abd363'),earth=color('#c8aa82'),bank=color('#8f9576')
  for(let i=0;i<p.count;i++){
@@ -101,9 +102,9 @@ export function green({scene,block,low=false,s={}}){
  // Bake soft occlusion into just the ground vertices covered by each footprint.
  // This keeps trees and houses rooted even on devices without shadow maps.
  function shadeGround(x,z,rx,rz,amount){
-  const steps=ground.parameters.widthSegments,scale=steps/136
-  const firstX=max(0,floor((x+68-rx)*scale)),lastX=min(steps,floor((x+68+rx)*scale))
-  const firstZ=max(0,floor((z+68-rz)*scale)),lastZ=min(steps,floor((z+68+rz)*scale))
+  const steps=ground.parameters.widthSegments,scale=steps/96
+  const firstX=max(0,floor((x+48-rx)*scale)),lastX=min(steps,floor((x+48+rx)*scale))
+  const firstZ=max(0,floor((z+48-rz)*scale)),lastZ=min(steps,floor((z+48+rz)*scale))
   const tint=ground.attributes.color
   for(let row=firstZ;row<=lastZ;row++){
    for(let col=firstX;col<=lastX;col++){
@@ -179,14 +180,16 @@ export function green({scene,block,low=false,s={}}){
    face(ring[k],ring[n],ring[k+1]);face(ring[k+1],ring[n],ring[n+1])
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals()
-  scene.add(new T.Mesh(g,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})))
+  const ridge=new T.Mesh(g,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
+  ridge.scale.set(1.72,1.35,1.72);scene.add(ridge)
+  animated.push((t,dt,p)=>ridge.position.set(p.x,-2,p.z))
  }
  ridges(89,1.6,'#424d7b');ridges(67,1.03,'#46687a')
  // Stream is a meandering strip. Reflect the gradient and fine wavelets on the surface.
  const strip=new T.PlaneGeometry(1,1,175,8)
  const wp=strip.attributes.position
  for(let j=0;j<wp.count;j++){
-  const x=wp.getX(j)*120,z=river(x)+wp.getY(j)*5.95
+  const x=wp.getX(j)*90,z=river(x)+wp.getY(j)*5.95
   wp.setXYZ(j,x,-.39,z)
  }
  const water=new T.Mesh(strip,new T.ShaderMaterial({side:T.DoubleSide,uniforms:{time:tick,brightness:{value:night?.24:evening?.75:1}},
@@ -236,7 +239,7 @@ export function green({scene,block,low=false,s={}}){
    put('pebble',pick(sand),x,height(x,zz)+.008,zz,r,.041,range(.19,.36),0,rand()*3,0)
   }
  }
- const reserved=[[-2,7,2.1],[5,10,2.15],[3,-2,2],[-6,-8,2],[5,-17,2],[22,2,2],[-20,-15,2.6],[19,-23,2.6],[-23,9,2.6],[0,-28,6.1],[0,13,5]]
+ const reserved=[[32,10,2],[52,17,2],[-2,7,2.1],[5,10,2.15],[3,-2,2],[-6,-8,2],[5,-17,2],[22,2,2],[-20,-15,2.6],[19,-23,2.6],[-23,9,2.6],[0,-28,6.1],[0,13,5]]
  const vacant=(x,z,r)=>reserved.every(([a,b,w])=>(x-a)**2+(z-b)**2>(r+w)**2)
  const haloTexture=()=>{
   const canvas=document.createElement('canvas');canvas.width=canvas.height=96
@@ -263,6 +266,7 @@ export function green({scene,block,low=false,s={}}){
  }
  for(let [x,z,r] of [[-17,-44,1],[33,-32,.77],[8,43,.81]]){
   let y=land(x,z)
+  block(x,z,5.9,4.1)
   put('rock','#67696b',x,y-3,z,9,6.2,7,.1,.3)
   box('#a69894',x,y+3,z,9*r,7*r,6*r)
   for(let j of [-1,1])for(let k of [-1,1])tower(x+4*r*j,y,z+2.6*r*k,range(8,12)*r,r*1.4,'#405578')
@@ -657,13 +661,16 @@ export function green({scene,block,low=false,s={}}){
   for(let j=0;j<(low?2600:7400);j++)pts.push(range(-45,45),rand()*21,range(-45,45))
   const a=new T.Float32BufferAttribute(pts,3);g.setAttribute('position',a)
   const drops=new T.Points(g,new T.PointsMaterial({color:'#e4faff',size:snowing?.105:.052,opacity:snowing?.87:.65,transparent:true,depthWrite:false}))
-  scene.add(drops);animated.push((t,dt)=>{
+  scene.add(drops);animated.push((t,dt,p)=>{
+   drops.position.set(p.x,p.y,p.z)
    for(let i=0;i<a.count;i++)a.setY(i,(a.getY(i)+21-dt*(snowing?1.54:12))%21)
-   drops.position.x=sin(t*.72)*1.43;a.needsUpdate=true
+   drops.position.x+=sin(t*.72)*1.43;a.needsUpdate=true
   })
  }
- return {height,inside,update(t,dt=.016){
+ const village={height,inside,update(t,dt,player){
+  sun.target.position.copy(player);sun.position.copy(player).addScaledVector(sunvector,74)
   tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
-  for(let update of animated)update(t,dt)
+  for(let update of animated)update(t,dt,player)
  }}
+ return wilds({scene,village,s,low,weather})
 }

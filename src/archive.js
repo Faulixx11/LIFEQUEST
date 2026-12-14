@@ -49,12 +49,13 @@ export async function archive() {
 }
 
 // Up to level 100 the threshold stays at or below the old linear curve.
+export const LEVEL_CAP=150
 export function progress(xp) {
   let start = 0
-  for (let level = 1; level < 100; level++) {
+  for (let level = 1; level < LEVEL_CAP; level++) {
     const cost = 65 + Math.floor(70 * (level - 1) / 98)
     if (xp < start + cost) return {level, percent: 100 * (xp - start) / cost, remaining: start + cost - xp}
     start += cost
   }
-  return {level:100, percent:100, remaining:0}
+  return {level:LEVEL_CAP, percent:100, remaining:0}
 }

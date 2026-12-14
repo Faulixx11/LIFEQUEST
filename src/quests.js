@@ -5,6 +5,22 @@ export const categories = []
 export const quests = []
 // Stable identifiers are independent of their position in the catalogue.
 const expeditions = [
+ ['charter','Politik',30,'Die Republik der wandernden Inseln','Zwei Inseln wechseln jährlich ihren Platz. Schreibe eine Verfassung, die Wahlrecht, gemeinsame Vorräte und die friedliche Änderung einer Regel klärt.','Drei Verfassungsartikel und ein Streitfall'],
+ ['stairs','Musik',10,'Treppe zum Mond','Summe eine aufsteigende Tonfolge. Lass die letzte Stufe aus und erfinde eine Antwort, die die Lücke schließt.','Ein musikalisches Frage-Antwort-Paar',''],
+ ['memory','Lernen',15,'Das verschwundene Wort','Präge dir sechs beliebige Wörter ein. Schreibe aus dem Gedächtnis, welche geblieben sind. Probiere es mit sechs neuen Wörtern in einer Geschichte. Erkläre, weshalb ein Versuch kein Beweis ist.','Zwei Listen und eine Vermutung'],
+ ['archive','Geschichte',35,'Post aus einer alten Stadt','Wähle eine Stadt der Antike im Geschichtsbuch. Schreibe einen Brief aus ihrem Alltag. Unterstreiche belegte Details und markiere, was du erfunden hast.','Ein Quellenbrief mit Legende','Geschichtsbuch, Papier, Stift'],
+ ['traces','Fotografie',20,'Das Porträt ohne Gesicht','Stelle drei eigene Dinge so zusammen, dass sie von einem Hobby erzählen. Skizziere Nahaufnahme, Übersicht und ein überraschendes Detail.','Eine dreiteilige Bildgeschichte'],
+ ['index','Programmierung',45,'Ein Suchwerkzeug für das Archiv','Entwickle lokal eine kleine Suche für fünf erfundene Buchtitel. Prüfe leere Eingabe, Großschreibung und fehlende Treffer.','Eine funktionierende Suche mit drei Tests','Computer und Editor'],
+ ['braid','Handwerk',15,'Die geflochtene Spur','Lege drei Papierstreifen nebeneinander und führe abwechselnd den linken und den rechten über die Mitte. Skizziere die ersten Schritte.','Eine Flechtprobe mit Anleitung','Papierstreifen, Stift'],
+ ['shade','Natur',5,'Farben am Fenster','Betrachte von einem vertrauten Platz aus eine Pflanze. Suche drei Farbnuancen und gib jeder einen eigenen Namen.','Eine kleine Farbpalette in Worten',''],
+ ['breath','Erholung',5,'Mein Pausenort','Wähle eine bequeme Haltung und bemerke, was den Ort angenehm macht. Überlege, was du bei der nächsten Pause wiederhaben möchtest.','Ein persönlicher Pausenwunsch',''],
+ ['echoes','Kommunikation',10,'Echo im Hafen','Erzählt einander mit einer vertrauten Person von einer Lieblingsgeschichte. Gebt in eigenen Worten wieder, was dem Gegenüber gefallen hat, und fragt nach.','Zwei bestätigte Zusammenfassungen','',true],
+ ['fusion','Kochen',25,'Reise zweier Teigtaschen','Vergleiche in einem Kochbuch gefüllte Teigtaschen aus zwei Ländern. Skizziere die Faltweise und stelle die Füllungen gegenüber.','Zwei beschriftete Rezeptskizzen','Kochbuch, Papier, Stift'],
+ ['voices','Literatur',20,'Das Gericht der Jahreszeiten','Erfinde einen Streit zwischen Winter und Frühling. Erzähle ihn in vier Sätzen aus Sicht eines Schneeglöckchens.','Eine kurze Fabel mit Urteil',''],
+ ['clock','Strategie und Logik',20,'Drei Züge bis zum Fest','Zeichne drei Bahnlinien mit gemeinsamem Umstieg. Lege Abfahrten so fest, dass zwei Anschlüsse passen. Was ändert sich bei fünf Minuten Verspätung?','Ein Fahrplan mit Ersatzverbindung'],
+ ['sign','Sprachen',15,'Willkommen in der Werkstatt','Entwirf in einer Sprache deiner Wahl drei Schilder für erfundene Werkstatträume. Ergänze eindeutige Piktogramme.','Ein kleines Wegeleitsystem'],
+ ['riddle','Spaß',10,'Ein Rätsel aus Geräuschen','Ahmt abwechselnd mit einer vertrauten Person leise ein Alltagsgeräusch nach. Gebt jeweils einen Hinweis, falls das Rätsel schwer ist.','Zwei gelöste Klangrätsel','',true],
+ ['pocket','Organisation',5,'Der erste freie Moment','Wähle ein freiwilliges Vorhaben. Überlege, welche Gelegenheit in deiner Woche dazu passt und welchen kleinen Anfang du dann machen möchtest.','Ein konkreter Satz mit Wenn und Dann',''],
  ['atlas','Kreativität',50,'Die Insel hinter dem Nebel','Zeichne die Küste eines erfundenen Königreichs. Trage Gebirge, Wasser und drei Siedlungen ein. Entwirf ein Wappen, das eine Ortsgeschichte verrät.','Karte, Legende und Wappen'],
  ['ridge','Kreativität',35,'Berge im Gegenlicht','Zeichne dieselbe Bergkette in drei Ebenen. Lass ferne Gipfel heller und unschärfer werden. Lege zuletzt eine Lichtseite fest.','Eine Landschaft mit erkennbarer Tiefe'],
  ['poster','Kreativität',25,'Kino ohne Kamera','Erfinde einen Film. Entwirf sein Plakat mit einer Silhouette, zwei Farben und einer Zeile, die neugierig macht.','Ein eigenständiges Plakat'],
@@ -32,13 +48,13 @@ const expeditions = [
 ]
 
 function addExpeditions(){
- for(const [id,cat,min,title,desc,goal,materials='Papier, Stift'] of expeditions){
+ for(const [id,cat,min,title,desc,goal,materials='Papier, Stift',social=false] of expeditions){
   const reference=quests.find(q=>q.cat===cat)
   const challenge=min>=35
   const creative=['Kreativität','Musik','Handwerk','Fotografie','Brettspiele'].includes(cat)
   quests.push({
    id:'infinity-'+id,title,desc,goal,materials,cat,min,building:reference.building,
-   place:'both',cost:false,social:false,energy:min>=35?2:1,level:challenge?3:min>=20?2:1,
+   place:id==='index'?'in':'both',cost:false,social,energy:min>=35?2:1,level:challenge?3:min>=20?2:1,
    kind:reference.kind,mood:creative?'kreativ':cat==='Erholung'?'ruhig':'neugierig',
    challenge,type:challenge?'Weekly':creative?'Creative':reference.kind==='Lernen'?'Learning':'Daily',
    repeat:challenge?'weekly':true,requires:'',season:'',contentVersion:1
@@ -186,7 +202,9 @@ export function feedbackButtons(q, {s,btn,row,go,save}) {
 }
 export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) {
   const f = filters
-  const available=words(f.materials), avoid=words(f.avoid)
+  const items=value=>norm(value).split(/[,;+]|\bund\b/).map(x=>x.trim()).filter(Boolean)
+  const normalizeItem=x=>x.replace(/^(stift|buntstift|bleistift)e$/,'$1').replace(/^blatt papier$/,'papier')
+  const available=new Set(items(f.materials).map(normalizeItem)), avoid=words(f.avoid)
   const preferences=new Map()
   for(const item of quests){
     const vote=f.feedback?.[item.id]
@@ -229,13 +247,14 @@ export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) 
     const material=norm(q.materials)
     if(f.tools==='none'&&material)continue
     if(f.tools==='paper'&&material&&!material.split(/,| und /).every(x=>/^(papier|stifte?|bleistift|buntstifte?|blatt|blatt papier)$/i.test(x.trim())))continue
-    if(available.length&&material&&!material.split(/,| und /).every(x=>available.some(w=>x.includes(w))))continue
+    if(available.size&&material&&!items(material).every(item=>
+      item.split(/ oder |\//).some(option=>available.has(normalizeItem(option.trim())))))continue
     const hits = terms => Math.min(2, terms.filter(w=>hay.includes(w.length > 5 ? w.replace(/(en|er|es|em|e|n)$/,'') : w)).length)
     let score = Math.random() * 4 + hits(interests) * 5 + hits(goals) * 4
     score+=Math.max(-5,Math.min(5,preferences.get(q.cat)||0))
     if(vote==='repeat')score+=7
     if(vote==='long'||vote==='easy')score-=9
-    if(available.length&&material)score+=6
+    if(available.size&&material)score+=6
     if (f.mood && q.mood === f.mood) score += 12
     if (fav.has(q.id)) score += 3
     if (seen.has(q.id)) score -= Math.max(0, 12 - (now - seen.get(q.id)) / 86400000)

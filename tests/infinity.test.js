@@ -8,12 +8,12 @@ import {recordActivity} from '../src/activity.js'
 
 test('Alle alten Level bleiben erhalten, jede Schwelle schaltet genau ein Level frei',()=>{
  let previous=1
- for(let xp=0;xp<=10000;xp++){
+ for(let xp=0;xp<=24000;xp++){
   const {level,percent,remaining}=progress(xp)
   assert.ok(level>=Math.min(100,1+Math.floor(xp/100)))
   assert.ok(level===previous||level===previous+1)
   assert.ok(percent>=0&&percent<=100)
-  assert.equal(remaining===0,level===100)
+  assert.equal(remaining===0,level===150)
   previous=level
  }
 })

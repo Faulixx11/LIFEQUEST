@@ -11,11 +11,61 @@ const clamp=(x,lo=0,hi=1)=>max(lo,min(hi,x))
 const group=(parent,x=0,y=0,z=0)=>{
   const o=new T.Group();o.position.set(x,y,z);parent.add(o);return o
 }
-const species={
+export const species={
+  hare:{name:'Mondhüpfer',hp:58,range:3.3,pace:3.5,reach:6,h:.65,damage:10,tint:0xb6b9ff},
+  owl:{name:'Sternkauz',hp:74,range:7.5,pace:2.7,reach:8,h:1.48,damage:13,tint:0xba83f9},
+  ray:{name:'Azursegler',hp:88,range:6.7,pace:2.95,reach:9,h:1.27,damage:14,tint:0x65e5ff},
+  crab:{name:'Klippenknirps',hp:123,range:3.5,pace:1.8,reach:7,h:.51,damage:17,tint:0x69f5e1},
+  drake:{name:'Glutkamm',hp:135,range:7.3,pace:3,reach:10,h:1.65,damage:18,tint:0xff8430},
+  mini:{name:'Sylvar · Mondhirsch',hp:262,range:5,pace:3.1,reach:10,h:1.43,damage:17,tint:0xffe786},
   wisp:{name:'Flimmerfalter',hp:42,range:6.7,pace:2.55,reach:8.4,h:1.55,damage:9,tint:0xff9dee},
   slime:{name:'Knospenspringer',hp:53,range:4.7,pace:2.4,reach:7.6,h:.65,damage:12,tint:0xbbff7b},
   golem:{name:'Runenkoloss',hp:96,range:3.4,pace:1.85,reach:8.8,h:1.42,damage:18,tint:0x84e8ff},
   boss:{name:'Elyr · Hüter des Waldes',hp:530,range:4.8,pace:2.95,reach:11.5,h:2.18,damage:19,tint:0x69ffdf}
+}
+
+// Fixed regional levels. Each pact has its own field perk and resonance effect.
+const traits={
+  slime:[1,'Blatt','Knospenquell','heal','run',1.09,'Blütenkrone'],
+  wisp:[2,'Licht','Lichtstrom','mana','jump',1.15,'Sonnenfalter'],
+  golem:[4,'Stein','Runenschild','shield','run',1.08,'Goldkoloss'],
+  hare:[2,'Mond','Mondsprung','stamina','jump',1.22,'Silberohr'],
+  owl:[3,'Wind','Sternwind','haste','jump',1.19,'Nachtstern'],
+  ray:[6,'Wasser','Gezeitenlied','heal','run',1.16,'Wellenkrone'],
+  crab:[7,'Kristall','Korallenwall','shield','run',1.12,'Riffkönig'],
+  drake:[9,'Feuer','Glutfunke','power','jump',1.17,'Sonnenkamm'],
+  mini:[8,'Mond','Geweihlicht','power','run',1.18,'Vollmondhirsch']
+}
+export const pactIds=Object.keys(traits)
+for(const [id,[level,element,ability,effect,perk,multiplier,form]] of Object.entries(traits))
+  Object.assign(species[id],{level,element,ability,effect,perk,multiplier,form})
+export function activeBond(s){
+  const id=s.rpg?.pet?.slice(7)
+  if(!id||s.rpg.pet!=='aether_'+id||!traits[id]||!s.fauna?.bonds?.[id])return null
+  return {id,...species[id],level:s.fauna.bonds[id].level}
+}
+export function travelBoost(s,perk){
+  const bond=activeBond(s)
+  return bond?.perk===perk?bond.multiplier:1
+}
+export function faunaPet(s){
+  const bond=activeBond(s)
+  if(!bond)return null
+  const holder=new T.Group(),{root,pose}=creature(holder,bond.id)
+  const scale=(bond.id==='mini'?.26:bond.id==='golem'?.37:.5)
+  root.position.y=-bond.h*scale
+  const crown=sculpt(group(holder,0,.68,0),p=>{
+    p('ring',0xfed681,0,0,0,.27,.11,.14)
+    for(let i=-1;i<=1;i++)p('gem',bond.tint,i*.19,.095,0,.05,i?.09:.15,.06,0,true)
+  })
+  holder.userData.tick=t=>{
+    const level=s.fauna.bonds[bond.id].level
+    crown.visible=level>=3
+    crown.rotation.y=t*1.7
+    pose(t,false,0,0,0,0,1,scale*(1+.035*(level-1)))
+  }
+  holder.userData.tick(0)
+  return holder
 }
 
 function sculpt(bone,make){
@@ -59,12 +109,124 @@ function sculpt(bone,make){
   return bone
 }
 
-function creature(parent,type,aspect){
+export function creature(parent,type,aspect){
   const root=group(parent),torso=group(root),head=group(torso)
   const sides=[-1,1],wings=[],arms=[],stones=[],pendants=[]
   const gold=0xefbc61,pale=0xffedb6,ink=0x112036,aqua=0x6affed,fern=0x1e7661,teal=0x12474c
   const kind=species[type],boss=type==='boss'
-  if(type==='wisp'){
+  if(type==='mini'||type==='hare'){
+    // Sylvar carries a moon suspended between two flowering antlers.
+    const stag=type==='mini',fur=stag?0x2d6871:0x9cadfc,belly=stag?0xe4c690:0xf2faff
+    sculpt(torso,p=>{
+      p('clay',fur,0,0,0,stag?.72:.46,stag?.8:.48,stag?1.26:.5)
+      p('clay',belly,0,-.08,stag?.58:.19,stag?.55:.39,stag?.68:.41,stag?.69:.36)
+      p('clay',belly,0,.19,stag?-1.26:-.43,.25,.28,.32)
+      if(stag){
+        p('clay',fur,0,.51,.86,.54,.91,.52)
+        for(let i=0;i<5;i++)p('gem',i%2?gold:aqua,0,.64+i*.06,-1+i*.36,.16,.34,.21,0,true)
+        for(const k of sides)for(let i=0;i<5;i++)p('gem',gold,k*.64,.22,-.65+.32*i,.08,.23,.09,k*.18)
+      }
+    })
+    for(const k of sides)for(const j of sides)arms.push(sculpt(group(torso,k*(stag?.39:.29),-.17,j*(stag?.69:.26)),(p,t)=>{
+      const h=stag?1.11:.36
+      t([0,0,0],[0,-h*.52,-.1*j],stag?.24:.14,fur)
+      t([0,-h*.52,-.1*j],[0,-h,.03],stag?.16:.11,belly)
+      p('rock',stag?gold:fur,0,-h,.06,.17,.13,.24)
+    }))
+    head.position.set(0,stag?1.23:.44,stag?1.14:.36)
+    sculpt(head,(p,t)=>{
+      p('clay',fur,0,0,0,.54,.55,.49)
+      p('clay',belly,0,-.15,.34,.32,.27,stag?.46:.2)
+      p('gem',ink,0,-.1,stag?.76:.53,.106,.072,.054)
+      p('gem',aqua,0,.25,.44,.112,.22,.07,0,true)
+      for(const k of sides){
+        p('clay',ink,k*.28,.016,.41,.087,.127,.067,k*.19)
+        p('clay',pale,k*.28,.043,.468,.04,.05,.024,0,true)
+        const a=stag?1.13:.34,x=k*(stag?.56:.35),y=stag?.22:.78
+        p('clay',fur,x,y,0,.158,stag?.44:.64,.17,-k*a)
+        p('gem',stag?gold:0xffb5c5,x,y,.13,.09,stag?.31:.49,.07,-k*a)
+        if(stag){
+          let last=[k*.32,.35,-.1]
+          for(let j=0;j<4;j++){
+            const x=k*(.54+.33*j),y=.77+.24*j
+            t(last,[x,y,0],.14-j*.018,gold)
+            t([x,y,0],[x-.07*k,y+.49,0],.072,gold)
+            p('gem',aqua,x-.07*k,y+.54,0,.103,.25,.11,-k*.21,true)
+            last=[x,y,0]
+          }
+        }
+      }
+      if(stag){
+        p('ring',gold,0,1.37,0,.41)
+        p('gem',pale,0,1.37,0,.18,.32,.18,0,true)
+      }
+    })
+  }else if(type==='ray'||type==='owl'||type==='drake'){
+    const ray=type==='ray',owl=type==='owl',coat=ray?0x307db6:owl?0x583f84:0xb93452
+    sculpt(torso,p=>{
+      p('clay',coat,0,0,0,.54,ray?.26:.67,ray?.81:.51)
+      p('clay',pale,0,-.1,.13,.46,ray?.18:.55,ray?.7:.45)
+      for(let j=0;j<5;j++)p('gem',j%2?gold:kind.tint,0,-j*.059,-.46-j*.21,.19-j*.023,.17,.35,0,true)
+    })
+    head.position.set(0,ray?.04:.5,ray?.51:.26)
+    sculpt(head,p=>{
+      p('clay',coat,0,0,0,.53,ray?.25:.49,.43)
+      for(const k of sides){
+        if(!ray)p('gem',owl?coat:gold,k*.37,.37,0,.15,.4,.14,-k*.45)
+        if(owl)p('clay',pale,k*.23,0,.29,.26,.273,.15)
+        p('clay',ink,k*.23,.02,owl?.415:.34,.126,.129,.087)
+        p('gem',kind.tint,k*.23,.045,owl?.49:.419,.049,.097,.04,0,true)
+      }
+      if(owl)p('gem',gold,0,-.12,.434,.113,.171,.18)
+      if(type==='drake'){
+        p('rock',0xde5b3e,0,-.14,.47,.33,.23,.39)
+        p('gem',0xffe491,0,.4,.27,.15,.37,.11,0,true)
+        for(const k of sides){
+          p('gem',ink,k*.128,-.06,.77,.048,.057,.048)
+          p('gem',pale,k*.177,-.31,.662,.058,.13,.057)
+          p('gem',gold,k*.47,-.02,.08,.28,.094,.1,k*.41)
+        }
+      }
+    })
+    for(const k of sides)wings.push(sculpt(group(torso,k*.38,.09,0),(p,t)=>{
+      if(type==='drake'){
+        t([0,0,0],[k*.69,.51,0],.1,gold)
+        t([k*.69,.51,0],[k*1.35,-.11,0],.075,gold)
+        for(let i=0;i<5;i++){
+          const x=.23+i*.226,y=.12-.05*Math.abs(i-2)
+          p('gem',i%2?0xf06831:coat,k*x,y,0,.31,.52,.09,k*.17)
+          p('gem',kind.tint,k*x,y,.1,.047,.39,.036,k*.17,true)
+        }
+        return
+      }
+      const span=owl?.91:1.26
+      t([0,0,.21],[k*span,.13,.13],.092,gold)
+      for(let i=0;i<6;i++){
+        const u=i/5,x=k*(.1+span*u)
+        p(ray?'clay':'gem',i%2?coat:kind.tint,x,.13*u,-.15,.31,.112,.83-.47*u)
+        p('gem',pale,x,.095+.13*u,-.14,.073,.035,.23-.13*u,0,true)
+      }
+    }))
+  }else if(type==='crab'){
+    sculpt(torso,(p,t)=>{
+      p('rock',0xc05245,0,0,0,.79,.43,.63)
+      p('rock',0xffb062,0,.16,0,.7,.33,.57)
+      p('gem',kind.tint,0,.39,0,.29,.51,.27,0,true)
+      for(const k of sides){
+        p('clay',ink,k*.26,.22,.45,.12,.17,.11)
+        p('clay',pale,k*.26,.26,.542,.054,.072,.04,0,true)
+        for(let i=-1;i<=1;i++){
+          t([k*.46,0,.29*i],[k*.89,.06,.49*i],.11,gold)
+          t([k*.89,.06,.49*i],[k*.99,-.48,.54*i],.095,0xdf6141)
+        }
+      }
+    })
+    for(const k of sides)arms.push(sculpt(group(torso,k*.62,.05,.44),(p,t)=>{
+      t([0,0,0],[k*.22,.08,.41],.125,0xc05245)
+      p('rock',0xff805a,k*.22,.09,.43,.31,.3,.28)
+      for(const j of sides)p('gem',pale,k*.22,.1+j*.16,.71,.12,.091,.26)
+    }))
+  }else if(type==='wisp'){
     sculpt(torso,p=>{
       p('gem',0x563778,0,.03,0,.36,.72,.37)
       p('clay',0x9664cd,0,.11,.08,.36,.35,.32)
@@ -82,7 +244,7 @@ function creature(parent,type,aspect){
         p('gem',0xffd69a,.598*k*f,.46*j*f,.094,.084*f,.154*f,.031,-k*j*.84,true)
       }
     }))
-  }else if(type==='slime'){
+  }else if(type==='slime'||type==='hare'){
     sculpt(torso,(p,t)=>{
       p('clay',0x229578,0,.52,0,.69,.56,.63)
       p('clay',0x7ccf60,0,.64,.04,.65,.52,.62)
@@ -317,7 +479,7 @@ function creature(parent,type,aspect){
     const w=sin(t*3.1)
     if(type==='slime'){
       const leap=max(0,sin(t*7.6))*(moving?.53:.063)
-      torso.position.y=leap
+      torso.position.y=leap+(type==='hare'?.65:0)
       torso.scale.set(1+.12*charge,1+leap*.23-.27*charge-.13*recoil+.04*w,1+.12*charge)
     }else{
       torso.position.y=kind.h+.09*w+.08*charge
@@ -327,9 +489,10 @@ function creature(parent,type,aspect){
     }
     wings.forEach((g,i)=>{
       if(boss)g.rotation.z=(i*2-1)*(.09+charge*.47+.32*sin(t*(aspect==='peak'?4.4:2.55)))
+      else if(type!=='wisp')g.rotation.z=(i*2-1)*(.1+.54*sin(t*(type==='ray'?3:7)))
       else g.rotation.y=(i*2-1)*(.33+.706*sin(t*15))
     })
-    arms.forEach((g,i)=>g.rotation.x=-(.22+charge*2.15+recoil*.57)+(i*2-1)*sin(t*5.2)*(moving?.413:.115))
+    arms.forEach((g,i)=>g.rotation.x=arms.length===4?([1,-1,-1,1][i]*sin(t*8)*(moving?.56:.065)+charge*.18):-(.22+charge*2.15+recoil*.57)+(i*2-1)*sin(t*5.2)*(moving?.413:.115))
     pendants.forEach((g,i)=>{
       g.rotation.z=sin(t*2.83+i)*.19+(2*i-1)*charge*.54
       g.rotation.x=-torso.rotation.x-head.rotation.x+.14*sin(t*3.4)
@@ -348,7 +511,7 @@ function creature(parent,type,aspect){
   return {root,pose}
 }
 
-export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,solved=s.seals}){
+export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals}){
   const root=group(scene),enemies=[],effects=[],resources=new Set()
   const cfg=()=>s.rpg||{},bonus=k=>+cfg()[k]||0,skill=k=>cfg().skills?.includes(k)
   const maxHealth=()=>100+bonus('vitality')+min(35,progress(s.xp||0).level-1)
@@ -360,7 +523,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   const halo=track(new T.TorusGeometry(1,.018,4,48))
   const base=track(new T.CircleGeometry(1,24))
   const aqua=0x65fff2,amber=0xffdb70,fire=0xff7752,frost=0x93dfff
-  let hp=maxHealth(),stamina=100,shield=0,casting=0,dodging=0,hurt=0,grace=0,quiet=0,clock=0
+  let hp=maxHealth(),mana=100,stamina=100,shield=0,casting=0,dodging=0,hurt=0,grace=0,quiet=0,clock=0
   let combo=0,dash=vec(),off=false,maxHp=hp,regenDelay=0
   const materials=new Map()
   function material(color,alpha=1,blend=false){
@@ -402,10 +565,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   particle(ball,aqua,1,cover,.18,true)
   for(let i=0;i<2;i++)particle(halo,aqua,1.024,cover,.87).rotation.x=i===0?PI*.5:.69
   cover.visible=false
-  function add(type,x,z){
-    if(off||!species[type])return
+  function add(type,x,z,{scale=1}={}){
+    if(off||!Object.hasOwn(species,type))return
     const model=creature(root,type,type==='boss'?chapter?.id:null),p=model.root.position
-    const k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45}:species[type]
+    let k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45}:species[type]
+    const factor=clamp(Number(scale)||1,.7,3)
+    const level=k.level??(chapter?.id==='peak'?13:chapter?10:7)
+    k={...k,level:Math.max(1,Math.round(level*factor)),hp:Math.round(k.hp*factor),damage:Math.round(k.damage*Math.sqrt(factor))}
     p.set(x,height(x,z),z)
     model.root.traverse(o=>{if(o.geometry){track(o.geometry);track(o.material)}})
     const shadow=particle(base,0x15122e,type==='boss'?1.5:type==='golem'?.9:.6,model.root,.26)
@@ -416,10 +582,27 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     model.pose(0,false,0,0,0,0,1,.04)
     return model.root
   }
+  function release(model){
+    model.removeFromParent()
+    model.traverse(o=>{
+      // Shadow shares the battle's base and transparent material.
+      if(o.geometry&&o.geometry!==base)for(const item of [o.geometry,o.material]){
+        resources.delete(item);item.dispose()
+      }
+    })
+  }
+  function remove(model){
+    const e=enemies.find(m=>m.root===model)
+    if(!e)return false
+    endWind(e);enemies.splice(enemies.indexOf(e),1);e.hp=0
+    release(model)
+    return true
+  }
   function nearest(range=12){
     let best=null,near=range
     for(const e of enemies){
       const d=dist(player,e.p)
+      if(cfg().aim==='facing'&&d>1.5&&(sin(hero.rotation.y)*(e.p.x-player.x)+cos(hero.rotation.y)*(e.p.z-player.z))<d*.36)continue
       if(!gated(e)&&d<near&&e.hp>0&&Math.abs(player.y-e.p.y)<5){near=d;best=e}
     }
     return best
@@ -439,7 +622,9 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     if(e.hp<=0||off)return
     e.active=true;e.flash=.115
     const exposed=e.opening>0
-    const damage=Math.round(amount*(exposed?1.32:1)*(ice&&e.type==='slime'?1.4:ice&&e.type==='wisp'?.75:1))
+    const element=e.k.element
+    const affinity=ice?(['Feuer','Blatt'].includes(element)?1.4:['Licht','Wasser'].includes(element)?.75:1):(['Licht','Wasser'].includes(element)?1.2:1)
+    const damage=Math.round(amount*(exposed?1.32:1)*affinity)
     e.hp=max(0,e.hp-damage)
     const at=e.p.clone();at.y+=e.k.h
     burst(at,ice?frost:exposed?amber:aqua,6,.63)
@@ -448,20 +633,33 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       burst(at,e.k.tint,e.type==='boss'?38:17,e.type==='boss'?4.2:1.55)
       wave(e.p,e.k.tint,2)
       const y=e.p.y
-      fx(e.root,.51,(p,o)=>{o.position.y=y+p*.68;o.scale.setScalar(1-p*p);o.rotation.y+=.1})
+      e.root.userData.retiring=true
+      fx(e.root,.51,(p,o)=>{o.position.y=y+p*.68;o.scale.setScalar(1-p*p);o.rotation.y+=.1},()=>release(e.root))
+      if(s.fauna&&traits[e.type]&&!s.fauna.seen.includes(e.type))s.fauna.seen.push(e.type)
+      const pet=activeBond(s)
+      if(pet&&pet.level<5){
+        const b=s.fauna.bonds[pet.id]
+        b.xp+=e.type==='boss'||e.type==='mini'?3:1
+        while(b.xp>=2&&b.level<5){
+          b.xp=b.level===4?0:b.xp-2;b.level++
+          if(b.level===3)s.fauna.visual++
+          toast(pet.name+' · Stufe '+b.level+(b.level===3?' · '+pet.form:''))
+        }
+        save()
+      }
       sound('reward');win(e.type,e.p.x,e.p.z)
       return
     }
     if(ice){
-      e.freeze=(skill('frost')?2.36:1.36)*(e.type==='boss'?.31:1)
-      if(e.type!=='boss'){endWind(e);e.lock=.48}
+      e.freeze=(skill('frost')?2.36:1.36)*(e.type==='boss'||e.type==='mini'?.31:1)
+      if(e.type!=='boss'&&e.type!=='mini'){endWind(e);e.lock=.48}
     }
-    if(e.type==='boss'){
+    if(e.type==='boss'||e.type==='mini'){
       const phase=e.hp<e.k.hp*.31?3:e.hp<e.k.hp*.68?2:1
       if(phase>e.phase){
         e.phase=phase;e.lock=.66;e.opening=0;endWind(e)
         wave(e.p,amber,3.8,.58);burst(at,amber,19,2)
-        toast(chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
+        toast(e.type==='mini'?(phase===2?'Sylvar ruft drei Mondlichter. Verlasse die Kreise.':'Vollmond · Im Ring bleibt die Mitte sicher.'):chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
       }
     }
   }
@@ -471,11 +669,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const color=signatures[role]?.[2]??aqua
     const mastered=skill('mastery')
     const cost=[0,mastered&&role==='Elementalist'?12:21,0,role==='Explorer'?9:19][index]
+    const manaCost=[0,28,40,0][index]
+    if(mana<manaCost){toast('Mana fehlt · Sternenfunken laden es auf.');return false}
     if(stamina<cost){toast('Die Ausdauer lädt sich wieder auf.');return false}
     const e=nearest(role==='Ranger'?16:12),magic=bonus('magicBonus')
     durations[3]=(skill('dash')?.86:1.15)*(mastered&&role==='Explorer'?.75:1)
     cooldowns[index]=durations[index]
-    stamina-=cost
+    stamina-=cost;mana-=manaCost
     if(cost)regenDelay=.37
     if(index!==3)casting=index===0?.245:.45
     sound(index===2?'reward':'tap')
@@ -515,7 +715,22 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         g.lookAt(target)
         core.rotation.y=p*TAU
         trail.forEach((o,j)=>{o.position.set(.085*sin(j+p*8),.085*cos(j+p*8),-j*.19);o.rotation.z=j+p*TAU})
-      },()=>{if(e)spellHit(e,(12+bonus('power')+.24*magic)*(charged?1.5:1))})
+      },()=>{
+        if(!e||!e.hp)return
+        mana=min(100,mana+4)
+        const pet=charged&&activeBond(s)
+        if(pet){
+          const n=pet.level
+          if(pet.effect==='heal')hp=min(maxHp,hp+2+n)
+          if(pet.effect==='shield')shield=max(shield,.28+.08*n)
+          if(pet.effect==='stamina')stamina=min(100,stamina+8+n*2)
+          if(pet.effect==='mana')mana=min(100,mana+7+2*n)
+          if(pet.effect==='haste')cooldowns[1]=max(0,cooldowns[1]-.4-.12*n)
+          burst(target,pet.tint,8,1.12)
+          wave(player,pet.tint,1.65)
+        }
+        spellHit(e,(12+bonus('power')+.24*magic)*(charged?1.5:1)+(pet?pet.level+(pet.effect==='power'?7:2):0))
+      })
     }else if(index===1){
       const radius=role==='Elementalist'?8:6
       wave(player,color,radius,.46)
@@ -566,18 +781,18 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       (Array.isArray(solved)&&solved.length<3&&(player.z>2)!==(e.p.z>2)))
   }
   function warn(e){
-    const boss=e.type==='boss',turn=e.combo++
-    const tide=boss&&chapter?.id==='coast',storm=boss&&chapter?.id==='peak'
-    const donut=tide?turn%2===0:boss&&!storm&&e.phase===3&&turn%3===2
-    const rain=storm||boss&&e.phase>=2&&turn%3===1&&!donut
-    const ranged=e.type==='wisp'||e.type==='slime'||rain||boss&&dist(player,e.p)>4.6&&!donut
+    const stag=e.type==='mini',boss=e.type==='boss'||stag,turn=e.combo++,hard=bonus('difficulty')>=1.2,legend=bonus('difficulty')>=1.5
+    const tide=boss&&!stag&&chapter?.id==='coast',storm=boss&&!stag&&chapter?.id==='peak'
+    const donut=stag&&e.phase>=2?turn%2===0:tide?turn%2===0:boss&&!storm&&e.phase===3&&turn%3===2
+    const rain=storm||!donut&&(boss&&e.phase>=2&&turn%3===1||stag&&e.phase>1||e.type==='drake'||hard&&turn%2===1)
+    const ranged=['owl','ray','wisp','slime'].includes(e.type)||rain||boss&&dist(player,e.p)>4.6&&!donut
     const radius=storm?1.64:tide&&donut?8.7:donut?6.6:rain?2.16:ranged?(boss?2.36:1.72):boss?4.8:3.98
     const inner=donut?tide?3.5-e.phase*.39:2.53:0
-    const duration=storm?1.77-e.phase*.17:boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09
+    const duration=(legend?.8:hard?.91:1)*(storm?1.77-e.phase*.17:boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09)
     const cross=storm&&e.phase===3&&turn%2===0
-    const warning=storm?cross?'Blitzkreuz · Schräg ausweichen!':'Blitzreihe · Linie verlassen!':tide?donut?'Flutring · Unter die Flügel!':'Ebbe · Weg vom Leuchten!':donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!'
+    const warning=stag?(donut?'Mondring · Zur Mitte!':rain?'Mondlichter · Kreise verlassen!':'Geweihlicht · Ausweichen!'):e.type==='drake'?'Glutfächer · Kreise verlassen!':storm?cross?'Blitzkreuz · Schräg ausweichen!':'Blitzreihe · Linie verlassen!':tide?donut?'Flutring · Unter die Flügel!':'Ebbe · Weg vom Leuchten!':donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!'
     const marker=group(root),geo=[],points=[]
-    const pattern=storm?[-2,-1,0,1,2]:rain?[-1,0,1]:[0]
+    const pattern=storm||legend&&rain?[-2,-1,0,1,2]:rain?[-1,0,1]:[0]
     if(cross)pattern.push(3,4,5,6)
     for(const n of pattern){
       const pos=(ranged?player:e.p).clone()
@@ -591,7 +806,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       }
       pos.y=height(pos.x,pos.z)
       const g=group(marker,pos.x,pos.y+.076,pos.z)
-      const colour=storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
+      const colour=stag?0xffba57:storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
       const surface=(inr,outr,alpha)=>{
         let ring=track(new T.RingGeometry(inr,outr,52,dungeon?1:6));geo.push(ring)
         ring.rotateX(-PI/2)
@@ -630,23 +845,27 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     if(progress>=1){
       endWind(e)
-      e.opening=e.type==='boss'?.96:.61
+      e.opening=e.type==='boss'||e.type==='mini'?.96:.61
       e.lock=(e.type==='boss'?1.66-e.phase*.176:1.54)
       if(!hurt)sound('step')
     }
     return progress
   }
   function updateEnemy(e,dt){
-    const {p,root:o,type,k}=e,boss=type==='boss'
+    const {p,root:o,type,k}=e,boss=type==='boss'||type==='mini'
     const d=dist(player,p)
     o.visible=d<43
     if(!o.visible&&!e.active)return
     e.age+=dt;e.flash=max(0,e.flash-dt)
     const blocked=gated(e)
+    if(!blocked&&(d<13||e.active)&&traits[type]&&s.fauna&&!s.fauna.seen.includes(type)){
+      s.fauna.seen.push(type);save()
+      toast(k.name+' gesichtet · Bestiarium')
+    }
     if(!e.active&&d<k.reach&&!blocked){
       e.active=true;e.lock=boss?1.29:.42
       if(boss){
-        toast(chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
+        toast(type==='mini'?'Sylvar · Weiche dem Geweihlicht aus und nutze die Pause.':chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
         wave(p,amber,5,.9);burst(p.clone().add(vec(0,2,0)),aqua,18,2.4)
       }
     }
@@ -663,9 +882,9 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       else if(e.opening===0){
         if(!e.lock&&(d<k.range||boss&&d<11.95&&e.combo%2===1))warn(e)
         else {
-          const orbit=type==='wisp'?1.3*sin(t*1.6):0
+          const orbit=type==='crab'?2.8*sin(t*1.8):['wisp','ray','owl'].includes(type)?1.6*sin(t*1.6):0
           let speed=d>k.range*.52?k.pace:d<(boss?2.04:.75)?-1.6:0
-          if(type==='slime')speed*=.75+max(0,sin(t*7.6))*.68
+          if(type==='slime'||type==='hare')speed*=.75+max(0,sin(t*7.6))*.68
           if(boss)speed*=1+.162*(e.phase-1)
           let x=sin(angle)*speed+cos(angle)*orbit,z=cos(angle)*speed-sin(angle)*orbit
           for(const other of enemies){
@@ -686,7 +905,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     e.pose(t,moving,charge,e.opening,e.freeze,e.flash,e.phase,min(1,.26+e.age*2.35))
   }
   function flush(){
-    for(const effect of effects)effect.obj.removeFromParent()
+    for(const effect of effects){
+      if(effect.obj.userData.retiring)release(effect.obj)
+      else effect.obj.removeFromParent()
+    }
     effects.length=0
   }
   function update(t,dt){
@@ -697,7 +919,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     for(let i=0;i<cooldowns.length;i++)cooldowns[i]=max(0,cooldowns[i]-dt)
     shield=max(0,shield-dt);grace=max(0,grace-dt);hurt=max(0,hurt-dt)
     casting=max(0,casting-dt);regenDelay=max(0,regenDelay-dt)
-    if(!regenDelay)stamina=min(100,stamina+(skill('flow')?23.8:17)*dt)
+    const survival=s.survival
+    const recovery=survival?.buff>0?1.15:survival?.food===0||survival?.water===0?.8:1
+    if(!regenDelay)stamina=min(100,stamina+(skill('flow')?23.8:17)*dt*recovery)
+    mana=min(100,mana+dt*(quiet>3?15:4))
     if(dodging>0){
       const step=min(dodging,dt)*13.2
       const n=Math.ceil(step/.19)
@@ -722,15 +947,15 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     quiet=enemies.some(e=>e.active)?0:quiet+dt
     if(!hp){
       flush();enemies.forEach(resetEnemy)
-      hp=maxHp;stamina=100;cooldowns.fill(0);combo=0;shield=casting=dodging=quiet=0;grace=2.2
+      hp=maxHp;mana=stamina=100;cooldowns.fill(0);combo=0;shield=casting=dodging=quiet=0;grace=2.2
       death();return
     }
     if(quiet>4)hp=min(maxHp,hp+dt*6.5)
   }
   function status(){
     const e=nearest()
-    return {hp:Math.ceil(hp),maxHp,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
-      target:e?{name:e.k.name,hp:e.hp,maxHp:e.k.hp,boss:e.type==='boss',phase:e.phase,distance:dist(player,e.p),
+    return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
+      target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:e.type==='boss'||e.type==='mini',phase:e.phase,distance:dist(player,e.p),
         warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':'')}:null}
   }
   function clear(){
@@ -739,6 +964,6 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     for(const g of resources)g.dispose()
     resources.clear();materials.clear()
   }
-  return {update,cast,add,status,clear}
+  return {update,cast,add,remove,status,clear}
 }
 

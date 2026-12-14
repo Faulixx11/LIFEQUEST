@@ -158,7 +158,7 @@ export function life(page, api, arg) {
       b.form.elements.namedItem('bag').checked=bag
       b.form.oninput()
     })).join('')
-    return `<div class="lqItem"><span data-portrait>${badge(style)}</span><div><b>Outfits</b><div class="muted">${live?'Teste deinen Look direkt auf der Insel.':'Farben und Zubehör kannst du frei anpassen.'}</div></div></div>
+    return `<div class="lqItem"><span data-portrait>${badge(style)}</span><div><b>Outfits</b><div class="muted">${live?'Teste deinen Look direkt in Aetheria.':'Farben und Zubehör kannst du frei anpassen.'}</div></div></div>
       <div class="lqTrack">${presets}</div><div class="grid">
       ${choose('Frisur','cut',style.cut,['Kurz','Locken','Bob','Zöpfe'].map((a,i)=>[i,a]))}
       ${choose('Kopfbedeckung','hat',style.hat,['Ohne','Kappe','Mütze','Strohhut'].map((a,i)=>[i,a]))}</div>
@@ -181,9 +181,9 @@ export function life(page, api, arg) {
   }
   if(page==='profile') {
     const extras = {hobbies:'Hobbys', subjects:'Schulfächer', favouritePlaces:'Lieblingsorte', wishes:'Was möchtest du ausprobieren?', routines:'Regelmäßige Aktivitäten'}
-    const form=view('Meine Insel & ich',`<form>
+    const form=view('Reiseprofil',`<form>
       <small>Spitznamen reichen. Alle Angaben sind freiwillig und bleiben auf diesem Gerät.</small>
-      <div class="grid">${input('Mein Name','name',s.name,'maxlength="24"')}${input('Meine Insel','island',s.island,'maxlength="32"')}</div>
+      <div class="grid">${input('Mein Name','name',s.name,'maxlength="24"')}</div>
       ${styleControls(s.style,true)}
       ${input('Meine Interessen','interests',s.interests,'maxlength="240" placeholder="z. B. Zeichnen, Natur, Musik"')}
       ${area('Meine Ziele','goals',s.goals)}
@@ -191,7 +191,7 @@ export function life(page, api, arg) {
       ${input('Name der Welt','realm',s.realm)}${sub('Profil speichern',api.close)}</form>
       <div class="lqButtons">${button('Projekte',()=>go('book','projects'))}${button('Wochenplan',()=>go('week'))}${button('Eigene Quest',()=>go('custom'))}</div>`, f=>{
         s.name=text(f,'name')||s.name;s.realm=text(f,'realm')||s.realm
-        s.island=text(f,'island')||s.island
+
         for(const k of ['interests','goals',...Object.keys(extras)]) s[k]=text(f,k)
         s.style={...s.style,...readStyle(f)}
         api.close()
@@ -236,7 +236,7 @@ export function life(page, api, arg) {
       }
       return
     }
-    view('Inselbewohner',`<div class="lqButtons">${button('+ Eigene Figur',()=>go('people','new'),false)}</div>
+    view('Weggefährten',`<div class="lqButtons">${button('+ Eigene Figur',()=>go('people','new'),false)}</div>
       ${s.people.map((p,i)=>`<div class="card">
       <div class="lqItem">${badge(p.style)}<div><b>${E(p.name)}</b> · ${E(p.role)}<div class="muted">${E([s.buildings[p.home]?.name,p.relation,p.interest].filter(Boolean).join(' · '))}</div></div></div>
       <div class="lqButtons">${button(p.dialog?'Ansprechen':'Ansehen',()=>go('npc',i),false)}${button('Bearbeiten',()=>go('people',i))}</div></div>`).join('')}`)
@@ -340,7 +340,7 @@ export function life(page, api, arg) {
         ${e.note?'<p class="lqMemo">'+E(e.note)+'</p>':''}
         <div class="lqButtons">${done?'<span class="pill">✓ Bestätigt</span>':ended?button('Teilnahme bestätigen',confirm,false):''}
         ${button('Bearbeiten',()=>go('week',{date,mode:'edit',index:s.events.indexOf(e)}))}
-        ${button('Zum Ort',()=>go('building',e.home))}</div></div>`
+        ${button('Zur Karte',()=>go('atlas'))}</div></div>`
     }).join('')
     const dateForm=view('Wochenplan',`<div class="lqHead">
       ${button('‹',()=>jump(-7),true,'aria-label="Vorige Woche"')}
@@ -358,7 +358,7 @@ export function life(page, api, arg) {
     const tab=typeof arg==='string' && Object.hasOwn(tabs,arg)?arg:arg?.tab??'journal'
     const back=()=>go('book',tab)
     const header='<div class="lqButtons">'+Object.entries(tabs).map(([k,v])=>button(v,()=>go('book',k),k!==tab)).join('')+'</div>'
-    const title='Inselbuch'
+    const title='Reisejournal'
     const total=(key,list)=>list.reduce((v,r)=>v+(Number(r[key])||0),0)
     const num=(value,label)=>`<div class="card"><b class="lqCount">${E(value)}</b>${E(label)}</div>`
     if(tab==='projects') {
@@ -410,7 +410,7 @@ export function life(page, api, arg) {
         const xp=Math.max(0,Number(s.skills[cat])||0)
         const name=Object.hasOwn(aliases,cat)?aliases[cat]:cat
         const rename=()=>{
-          const label=window.prompt('Wie soll dieser Bereich im Inselbuch heißen?',name)
+          const label=window.prompt('Wie soll dieser Bereich im Reisejournal heißen?',name)
           if(label===null) return
           s.skillNames={...aliases,[cat]:label.trim().slice(0,50)||cat}
           save()
@@ -421,10 +421,10 @@ export function life(page, api, arg) {
           <div class="lqHead"><b>${E(name)}</b><span class="pill">Stufe ${1+Math.floor(xp/100)}</span></div>
           <progress value="${xp%100}" max="100"></progress>
           <small>${xp} XP · Noch ${100-xp%100} XP zur nächsten Stufe</small>
-          <div class="lqButtons">${home>=0?button(s.buildings[home].name,()=>go('building',home)):''}${button('Umbenennen',rename)}</div>
+          <div class="lqButtons">${home>=0?button('Abenteuer',()=>go('quests')):''}${button('Umbenennen',rename)}</div>
         </div>`
       }).join('')
-      view(title,header+`<small>Je 100 XP steigt die Spielstufe im jeweiligen Bereich. Sie zeigt nur deine Abenteuer auf der Insel.</small>${rows}`)
+      view(title,header+`<small>Je 100 XP steigt die Spielstufe im jeweiligen Bereich. Sie zeigt nur deine Abenteuer in Aetheria.</small>${rows}`)
       return
     }
     if(tab==='stats') {
@@ -497,7 +497,7 @@ export function life(page, api, arg) {
       ${safePic(m.photo)?'<img loading="lazy" alt="Erinnerungsfoto" class="lqPic" src="'+m.photo+'">':''}
       <p class="lqMemo">${E(m.note)}</p>
       ${button('Bearbeiten',()=>go('book',{tab,mode:'edit',index:i}))}
-      ${button(m.exhibit?'Aus Ausstellung nehmen':'Im Museum ausstellen',()=>{
+      ${button(m.exhibit?'Aus Ausstellung nehmen':'In Galerie zeigen',()=>{
         if(!m.exhibit&&journal.filter(x=>x.exhibit).length>=6)return toast('Sechs Plätze belegt. Nimm zuerst ein Exponat zurück.')
         m.exhibit=!m.exhibit
         save('',true)
@@ -513,7 +513,7 @@ export function life(page, api, arg) {
       setTimeout(()=>URL.revokeObjectURL(a.href),3000)
     }
     view(title,header+`<div class="lqButtons">${button('+ Erinnerung',()=>go('book',{tab,mode:'edit'}),false)}${journal.length?button('Buch exportieren',exportBook):''}</div>
-      ${button('Museum betreten · '+journal.filter(x=>x.exhibit).length+'/6',()=>go('museum'))}
+      ${button('Galerie öffnen · '+journal.filter(x=>x.exhibit).length+'/6',()=>go('museum'))}
       <label>Im Buch suchen<input type="search" placeholder="Titel, Datum, Art oder Notiz" data-search></label>
       ${rows||'<div class="card"><h3>Deine erste Seite</h3><p>Welchen Moment von heute würdest du gern noch einmal erleben? Eine Zeile oder ein Foto reicht.</p></div>'}`)
     const search=document.querySelector('[data-search]')
@@ -533,12 +533,12 @@ export function life(page, api, arg) {
       ${choose('Jahreszeit','season',s.season,['Auto','Frühling','Sommer','Herbst','Winter'])}
       ${choose('Grafik','quality',s.quality,['Auto',['Low','Niedrig'],['Medium','Mittel'],['High','Hoch'],'Ultra'])}</div>
       ${check('Isometrische Kamera','iso',s.iso)}
-      ${choose('Kampfschwierigkeit','difficulty',String(s.rpg.difficulty),[['0.55','Ruhig'],['1','Standard'],['1.35','Fordernd']])}
+      ${choose('Kampfschwierigkeit','difficulty',String(s.rpg.difficulty),[['0.55','Ruhig'],['1','Standard'],['1.35','Fordernd'],['1.6','Meister']])}
       ${[['volume','Effekte'],['music','Musik'],['ambience','Atmosphäre']].map(([key,title])=>
        `<label>${title} <output>${Number(s[key])} %</output><input name="${key}" type="range" min="0" max="100" value="${Number(s[key])}"></label>`).join('')}
       ${sub('Übernehmen',api.close)}</form>
       <h3>Spielstand</h3><small data-capacity></small>
-      <small>Deine Insel wird auf diesem Gerät gespeichert. Mit einem JSON-Export kannst du sie in einen anderen Browser mitnehmen. Darin stehen auch deine Notizen, Termine und Fotos.</small>
+      <small>Deine Reise wird auf diesem Gerät gespeichert. Mit einem JSON-Export kannst du sie in einen anderen Browser mitnehmen. Darin stehen auch deine Notizen, Termine und Fotos.</small>
       <div class="lqButtons">${button('JSON exportieren',()=>api.download(),false)}${button('JSON importieren',()=>api.upload())}</div>
       <div class="lqButtons">${button('Sicherung anlegen',()=>api.backup())}${button('Wiederherstellen',()=>api.restore())}${button('Stand vor Import',()=>api.restore(null,'previous'))}</div>
       <h3>Personalisieren</h3><div class="lqButtons">${button('Profil',()=>go('profile'))}${button('Eigene Quest',()=>go('custom'))}${button('Figuren',()=>go('people'))}</div>`,f=>{

@@ -1,3 +1,4 @@
+import {questLoot} from './economy.js'
 // ASCENSION • Garantierte Belohnungen. Keine Auslosungen oder Fristen.
 import {initActivity} from './activity.js'
 import {activityPage} from './activity-ui.js'
@@ -149,6 +150,8 @@ export function grant(s,q){
  if(!r.key&&(r.experiences>=5||r.experiences>=3&&r.creative)){r.key=true;msg.push('Waldschlüssel erhalten')}
  if((r.experiences%2===0||q.epic)&&r.points+r.skills.length<skillList.length){r.points++;msg.push('+1 Talentpunkt')}
  for(let [n,title] of chests)if(before<n&&r.treasure>=n)msg.push(title+' bereit')
+ const extra=questLoot(s,q)
+ if(extra)msg.push(extra)
  return msg.join(' · ')
 }
 

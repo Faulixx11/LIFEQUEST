@@ -163,7 +163,7 @@ export function journeyPage(page, arg, api, travel) {
           ),
       ) +
         routes.join('') +
-        nav('Heimatreich', 'home'),
+        nav('Abenteuerpfad', 'grand'),
     )
     return true
   }
@@ -247,7 +247,7 @@ export function journeyPage(page, arg, api, travel) {
                   )
                 : '') +
               row(nav('Echte Abenteuer', 'reality'), nav('Dauerquests', 'daily'))) +
-          nav('Heimatreich', 'home'),
+          row(nav('Abenteuerpfad', 'grand'), nav('Reisegruppe', 'travellers')),
       )
       break
     case 'chapterWin':
