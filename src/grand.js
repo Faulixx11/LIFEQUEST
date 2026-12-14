@@ -19,7 +19,7 @@ export function pathFor(s) {
     const j = s.journey[c.id]
     path.push({
       title: c.act + ' · ' + c.title, region: c.name, done: j.won,
-      reward: c.item + (c.id === 'coast' ? ' · Passage nach Stormpeak' : ' · Expeditionen'),
+      reward: c.item + (chapters[chapters.indexOf(c)+1] ? ' · Passage nach '+chapters[chapters.indexOf(c)+1].name : ' · Expeditionen'),
       stages: [
         [path.at(-1).done, 'Schließe „' + path.at(-1).title + '“ ab.'],
         [j.met, 'Sprich am südlichen Weg mit ' + c.npc + '.'],
@@ -163,15 +163,16 @@ export function act(s, move) {
 
 function constellation(path) {
   const count = path.filter(a => a.done).length
-  const coordinates = [[34,52],[108,27],[182,52],[256,27]]
+  const coordinates = Array.from({length:path.length+1},(_,i)=>[34+74*i,i%2?27:52])
+  const width=68+74*path.length
   const points = a => a.map(pair=>pair.join(',')).join(' ')
-  return `<svg style="width:100%;height:auto;max-height:110px" viewBox="0 0 290 80" aria-hidden="true">
+  return `<svg style="width:100%;height:auto;max-height:110px" viewBox="0 0 ${width} 80" aria-hidden="true">
     <polyline points="${points(coordinates)}" stroke="#bea264" fill="none" stroke-width="3" stroke-dasharray="4 4"/>
     <polyline points="${points(coordinates.slice(0,count+1))}" stroke="#307260" fill="none" stroke-width="4"/>
     ${coordinates.map(([x,y],i)=>`<g transform="translate(${x} ${y})">
       ${i===count?'<circle r="23" fill="none" stroke="#be7a21" stroke-width="2"/>':''}
       <circle r="19" fill="${i<count?'#307260':i===count?'#ffcd57':'#d9dfd4'}"/>
-      <text y="5" text-anchor="middle" fill="${i<count?'white':'#294a43'}">${['I','II','III','IV'][i]}</text>
+      <text y="5" text-anchor="middle" fill="${i<count?'white':'#294a43'}">${['I','II','III','IV','V','VI','VII','VIII','IX','X'][i]??i+1}</text>
     </g>`).join('')}</svg>`
 }
 
@@ -228,14 +229,15 @@ export function grandPage(page,arg,api) {
     const path = pathFor(s)
     const now = path.find(a=>!a.done)
     const next = now?.stages.find(([done])=>!done)?.[1] || 'Starte eine Expedition.'
+    const expeditionAct=['I','II','III','IV','V','VI','VII','VIII','IX','X'][path.length]??String(path.length+1)
     panel('Mein Abenteuerpfad',
-      constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || 'IV · Hinter dem Horizont') +
+      constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
         '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Erlebnisse','reality')),'accent') +
       path.map(a=>card('<h3>' + (a.done ? '✓ ' : a === now ? '◉ ' : '○ ') + a.title + ' · ' + a.region + '</h3>' +
         (a.done ? '' : '<div style="border-left:3px solid #e4b54d;padding-left:12px">' +
           a.stages.map(([done,text])=>'<p>' + (done ? '✓ ' : '◇ ') + text + '</p>').join('') + '</div>') +
         '<small>' + a.reward + '</small>')).join('') +
-      nav('IV · Expeditionen','expeditions',null,'full sun'))
+      nav(expeditionAct+' · Expeditionen','expeditions',null,'full sun'))
   } else if (page === 'travellers') {
     const local = chapterAt(s.zone)?.id
     const here = local === 'coast' ? [1,3,7] : local === 'peak' ? [4,6] : [0,2,5]

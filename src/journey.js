@@ -71,6 +71,31 @@ export const chapters = [
   },
 ]
 
+// Akt IV: erst nach Freigabe der WORLD-, CREATURES-, RPG- und INTEGRATION-Verträge in chapters aufnehmen.
+export const eldoriaChapter = {
+  id: 'eldoria',
+  dungeon: 'mirror',
+  act: 'IV',
+  title: 'Die Stadt der verlorenen Karten',
+  name: 'Eldoria',
+  hall: 'Spiegelarchiv',
+  npc: 'Maelis',
+  role: 'Kartografin der offenen Wege',
+  boss: 'Orvyn',
+  reward: 'mirrorcompass',
+  item: 'Spiegelkompass',
+  threshold: 12,
+  story: 'Aurons letzte Feder war keine Antwort, sondern ein Wegweiser. Willkommen in Eldoria. Früher zeichnete ich jede Straße selbst. Seit der Riss unsere Spiegel erreicht hat, verschwinden Wege, sobald zwei Karten einander widersprechen. Orvyn, der Hüter des Archivs, bewahrt nur noch eine einzige Karte. Ich habe ihn jahrelang verteidigt, doch nun fehlen selbst die Häuser meiner Nachbarn. Hilf mir, den Unterschied zwischen einer Beobachtung und einer Vermutung wiederzufinden.',
+  route: 'Das Spiegelarchiv liegt im Norden. Sammle insgesamt zwölf freiwillige Erlebnisse oder untersuche die Kartenstele im Westen und das Echo der Brücke im Osten. Beide Wege öffnen dasselbe Tor; keine reale Aufgabe ist erforderlich.',
+  landmarks: [[-14,6,'Kartenstele'],[13,-9,'Echo der Brücke']],
+  sigils: ['Deutung','Erinnerung','Beobachtung'],
+  order: [1,2,0],
+  hint: 'Zuerst erinnern wir uns an die alte Karte. Dann prüfen wir, was tatsächlich vor uns liegt. Erst zuletzt deuten wir, was wir gesehen haben.',
+  technique: 'Achte auf Orvyns sichtbare Vorzeichen und weiche den markierten Flächen aus. Die endgültige Phasenbeschreibung folgt der freigegebenen Hütermechanik.',
+  ending: 'Orvyn legt seine einzige Karte auf den Tisch. „Ich wollte verhindern, dass wir uns noch einmal verirren. Aber ich habe dabei alle anderen Wege ausgelöscht.“ Maelis zeichnet eine zweite Route daneben. Die Karten leuchten zugleich. Im Spiegelkompass erscheint eine Sternenspur, die zu den weiter entfernten Regionen führt. Eldoria öffnet seine Tore: Nicht eine einzige richtige Reise, sondern viele erreichbare Wege sind sein neues Versprechen.',
+  foes: [['wisp',5,-3],['golem',-9,-6],['slime',-3,-14]],
+}
+
 export const chapterAt = (zone) => chapters.find((c) => c.id === zone || c.dungeon === zone)
 export function regionName(zone) {
   const c = chapterAt(zone)
