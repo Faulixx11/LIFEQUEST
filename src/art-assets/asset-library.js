@@ -45,9 +45,67 @@ export function createAssetLibrary({shadows=true}={}){
   live.set(group,handle);
   return handle;
  }
+ // Static chunk batches: one draw call per geometry/material pair, regardless
+ // of the number of placements. Rebuild only the unloaded/changed chunk.
+ function instantiateBatch(placements){
+  if(closed)throw new Error('Asset library is disposed');
+  if(!Array.isArray(placements)||placements.length<1||placements.length>512)
+   throw new RangeError('Expected 1 to 512 asset placements');
+  const ids=new Set();
+  const prepared=placements.map(entry=>{
+   if(!entry||typeof entry.id!=='string'||!entry.id||ids.has(entry.id))
+    throw new RangeError('Invalid or duplicate placement ID');
+   ids.add(entry.id);
+   const {x=0,y=0,z=0,quarterTurns=0,scale=1}=entry;
+   if(![x,y,z,scale].every(Number.isFinite)||scale<=0||!Number.isInteger(quarterTurns))
+    throw new RangeError('Invalid asset placement');
+   const description=describeAsset(entry.kind,entry.options);
+   const t=((quarterTurns%4)+4)%4;
+   const matrix=new T.Matrix4().compose(new T.Vector3(x,y,z),
+    new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),t*Math.PI/2),
+    new T.Vector3(scale,scale,scale));
+   const blockers=worldRectangles(description.blockers,{x,z,quarterTurns:t,scale});
+   const surfaces=worldRectangles(description.surfaces,{x,z,quarterTurns:t,scale})
+    .map(rect=>({...rect,y:rect.y+y}));
+   return {id:entry.id,description,matrix,blockers,surfaces};
+  });
+  const batches=new Map();
+  for(const entry of prepared)for(const part of entry.description.parts){
+   const key=part.shape+':'+part.color;
+   if(!batches.has(key))batches.set(key,{shape:part.shape,color:part.color,items:[]});
+   const transform=new T.Matrix4().compose(
+    new T.Vector3().fromArray(part.position),
+    new T.Quaternion().setFromEuler(new T.Euler(...part.rotation)),
+    new T.Vector3().fromArray(part.size));
+   batches.get(key).items.push({id:entry.id,matrix:entry.matrix.clone().multiply(transform)});
+  }
+  const group=new T.Group();group.name='aetheria:asset-batch';
+  const picking=new Map();let triangles=0,parts=0;
+  for(const batch of batches.values()){
+   const geo=geometry(batch.shape);
+   const mesh=new T.InstancedMesh(geo,material(batch.color),batch.items.length);
+   for(let i=0;i<batch.items.length;i++)mesh.setMatrixAt(i,batch.items[i].matrix);
+   mesh.instanceMatrix.needsUpdate=true;
+   mesh.computeBoundingBox();mesh.computeBoundingSphere();
+   mesh.castShadow=shadows;mesh.receiveShadow=shadows;
+   group.add(mesh);
+   picking.set(mesh,batch.items.map(p=>p.id));
+   parts+=batch.items.length;
+   triangles+=(geo.index?.count??geo.attributes.position.count)/3*batch.items.length;
+  }
+  const metadata=prepared.map(({id,description,blockers,surfaces})=>({id,description,blockers,surfaces}));
+  const handle={group,placements:metadata,
+   metrics:Object.freeze({meshes:group.children.length,triangles,parts}),
+   pick(mesh,instanceId){return live.has(group)?picking.get(mesh)?.[instanceId]??null:null;},
+   release(){return release(group);}
+  };
+  live.set(group,handle);
+  return handle;
+ }
  function release(group){
   if(!live.delete(group))return false;
   group.removeFromParent();
+  for(const child of group.children)if(child.isInstancedMesh)child.dispose();
   group.clear();
   return true;
  }
@@ -60,7 +118,7 @@ export function createAssetLibrary({shadows=true}={}){
   geometries.clear();materials.clear();
  }
  function stats(){return {instances:live.size,geometries:geometries.size,materials:materials.size,disposed:closed};}
- return {instantiate,dispose,stats};
+ return {instantiate,instantiateBatch,dispose,stats};
 }
 
 // Conservative local horizontal collider contract. Quarter turns only:
