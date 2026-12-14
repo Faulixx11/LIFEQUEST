@@ -1,20 +1,19 @@
-# LIFEQUEST · AETHERIA 3.0.0
+# LIFEQUEST · AETHERIA 3.1.0
 
 Ausgangspunkt war INFINITY 99555cc. Die Welt startet in Greenhaven. Die alte Heimatwelt und der Baumodus sind aus dem aktiven Spiel entfernt. Gespeicherte Bau- und Einrichtungsdaten bleiben im Export erhalten. Das Reisejournal zeigt markierte Erinnerungen in einer Galerie.
 
-## Spielbare Route
+## Ein Kontinent
 
-Sprich mit Elara. Folge der Oststraße zu Mondkraut, Truhe und Sylvar. Du kannst einen besiegten Aetherling im Bestiarium über ein Runensiegel an dich binden. Drei reale Erlebnisse mit einer kreativen Tätigkeit oder fünf beliebige Erlebnisse bringen den Waldschlüssel. Zusammen mit Sylvars Fragment öffnet er das Kristalltor. Im Waldtempel wartet Elyr. Seine Befreiung führt zur Silver Coast, danach zu Stormpeak. Nach Auron stehen wiederholbare Expeditionen auf einer rundenbasierten Karte bereit.
+Die Außenwelt bleibt beim Laufen eine einzige Szene. Greenhaven ist Ausgangspunkt, Silver Coast liegt im Osten, Stormpeak im Norden und Eldoria im Nordosten. Dungeons betreten und verlassen eigene Szenen. Die Reihenfolge der Hauptgeschichte gilt für die Aufträge und Tore. Früh besuchte Orte bleiben erkundbar. Nach Auron sind Expeditionen weiterhin möglich. Nach Orvyn und drei freiwilligen Prüfungen kann die Sternenstraße abgeschlossen werden.
 
-## Umfang
+Format 5 übernimmt alte Kapitelkoordinaten, legt eine Sicherung vor der Migration an und speichert Weltposition, Ortsbesuche, Kartenziel, Prüfungen und Truhenentscheidungen. Risiken sind insbesondere der Wechsel zwischen Browserprofilen und das Löschen des Website-Speichers.
 
-- Elf prozedurale Landschaftstypen einschließlich Greenhaven sowie die separaten Küsten- und Bergregionen. Sie teilen Gestaltungselemente. Drei Hauptakte, drei Tempel, drei Hauptbosse und ein Mini-Boss.
-- Neun verbündbare Aetherlings, Bindungsstufen bis fünf, sichtbare Entwicklung ab Stufe drei. Acht Aufträge der Reisegruppe und vier herstellbare Artefakte.
-- 840 Aufgaben einschließlich 187 Challenges, 33 Kategorien, 32 Vorlagen für Dauerquests und zehn reale Kampagnen. 150 Charakterstufen.
-- Abenteuerbuch mit 28 Einträgen, HUD, Lager, Handel, Klima und Reisevorräten. Die Survival-Werte betreffen nur die Spielfigur.
+## Spielbarer Umfang
 
-[Prüfergebnisse](docs/TEST_REPORT.md) · [Offene Arbeiten](NEXT_ACTION.md)
-
+- 23 Landschaftstypen, sechs zusätzliche Geländepfade, vier große Orte, vier Hauptakte und vier Dungeons. Prozedurale Gebiete können sich wiederholen.
+- 21 verbündbare Arten, Sylvar und drei zusätzliche Wächterarten. Vier Sternenprüfungen einschließlich einer Doppelbegegnung. Feste Belohnungswahl ohne Kauf oder Zufallsziehung.
+- 840 katalogisierte Aufgaben, 33 Kategorien, 32 Vorlagen für Dauerquests. Nur die Figur hat Vorratswerte. Der Hauptpfad hat eine vollständig im Spiel erreichbare Alternative.
+- Abgeschlossene Schritte und Einschränkungen stehen in [Testbericht](docs/TEST_REPORT.md) und [Fortsetzung](NEXT_ACTION.md).
 
 ## Modulare Real-Life-Abenteuer
 

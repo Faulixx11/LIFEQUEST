@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {part,rod,gem,ring,sphere} from './traveler.js'
+import {regionalTemple} from './regional-temples.js'
 export const symbols=['Blatt','Stern','Mond']
 export function temple({scene,block,s,low,chapter,solved=s.seals}){
  if(chapter?.id==='eldoria')return mirrorTemple({scene,block,low,solved})
+ if(chapter?.id==='coast'||chapter?.id==='peak')return regionalTemple({scene,block,low,chapter,solved})
  const tide=chapter?.id==='coast',storm=chapter?.id==='peak'
  const sky=tide?'#053553':storm?'#381738':'#101434'
  scene.background=new T.Color(sky);scene.fog=new T.FogExp2(chapter?sky:'#28345c',.033)
