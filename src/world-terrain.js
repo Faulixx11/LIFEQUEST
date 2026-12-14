@@ -8,20 +8,39 @@ export function terrainResolution(low,near){
  return {edge,interior:near?edge:edge/2}
 }
 
-export function terrainGeometry({cx,cz,low,near,height,color}){
+// Cache is local to one world instance: never share samples between seeds,
+ // seasons or terrain functions. It retains only perimeter samples.
+export const terrainEdgeLimit=4096
+export function terrainGeometry({cx,cz,low,near,height,color,edgeCache}){
  const {edge,interior}=terrainResolution(low,near)
  const step=edge/interior
- const positions=[],colors=[],indices=[],boundary=[],ids=new Map()
+ const positions=[],colors=[],indices=[],boundary=[],ids=new Int32Array((edge+1)**2).fill(-1)
+ const n=new T.Vector3(),h=.35
  const coord=(c,k)=>Math.fround(c-16+32*k/edge)
  function vertex(u,v){
-  const key=u+','+v
-  if(ids.has(key))return ids.get(key)
-  const x=coord(cx,u),z=coord(cz,v),y=height(x,z)
-  const id=positions.length/3
-  positions.push(x,y,z)
-  const c=color(x,z,y);colors.push(c.r,c.g,c.b)
-  if(u===0||u===edge||v===0||v===edge)boundary.push(id)
-  ids.set(key,id)
+  const key=v*(edge+1)+u
+  if(ids[key]>=0)return ids[key]
+  const x=coord(cx,u),z=coord(cz,v)
+  const id=positions.length/3,onEdge=u===0||u===edge||v===0||v===edge
+  if(onEdge){
+   const cacheKey=x+','+z
+   let row=edgeCache?.get(cacheKey)
+   if(!row){
+    const y=height(x,z),c=color(x,z,y)
+    n.set(height(x-h,z)-height(x+h,z),2*h,height(x,z-h)-height(x,z+h)).normalize()
+    row=[y,c.r,c.g,c.b,n.x,n.y,n.z]
+    if(edgeCache){
+     if(edgeCache.size>=terrainEdgeLimit)edgeCache.delete(edgeCache.keys().next().value)
+     edgeCache.set(cacheKey,row)
+    }
+   }
+   positions.push(x,row[0],z);colors.push(row[1],row[2],row[3])
+   boundary.push([id,row[4],row[5],row[6]])
+  }else{
+   const y=height(x,z),c=color(x,z,y)
+   positions.push(x,y,z);colors.push(c.r,c.g,c.b)
+  }
+  ids[key]=id
   return id
  }
  for(let v=0;v<edge;v+=step)for(let u=0;u<edge;u+=step){
@@ -50,12 +69,8 @@ export function terrainGeometry({cx,cz,low,near,height,color}){
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geo.setIndex(indices);geo.computeVertexNormals()
  // Identical edge normals regardless of neighbouring mesh resolution.
- const pos=geo.attributes.position,norm=geo.attributes.normal,n=new T.Vector3(),h=.35
- for(const i of boundary){
-  const x=pos.getX(i),z=pos.getZ(i)
-  n.set(height(x-h,z)-height(x+h,z),2*h,height(x,z-h)-height(x,z+h)).normalize()
-  norm.setXYZ(i,n.x,n.y,n.z)
- }
+ const norm=geo.attributes.normal
+ for(const [i,x,y,z] of boundary)norm.setXYZ(i,x,y,z)
  geo.computeBoundingBox();geo.computeBoundingSphere()
  geo.userData.terrain={near,edge,interior,triangles:indices.length/3}
  return geo
