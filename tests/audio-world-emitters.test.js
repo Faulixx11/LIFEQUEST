@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorldEmitterResolver,fieldAudioListener} from '../src/audio/world-emitters.js'
 import {chapterHubs} from '../src/world-hubs.js'
+import {landscape,generateChunk,biomeAt} from '../src/wilds.js'
+import {waterLevel} from '../src/world-atlas.js'
 
 const forest=()=>({shape:'oak',relief:8})
 const plains=()=>({shape:'heath',relief:4})
@@ -99,4 +101,21 @@ test('dungeons, bad listeners and unsupported scenes remain silent; coastal/peak
  const peak=resolver.resolve({map:{height:()=>8},zone:'peak',listener:player(0,0)})
  assert.ok(kinds(peak,'wind').length>0)
  assert.equal(kinds(peak,'water').length,0)
+})
+
+test('existing generated atlas terrain and settlement data feed the resolver directly',()=>{
+ const seed=86603,resolver=createWorldEmitterResolver()
+ const height=landscape({height:()=>2},seed)
+ const coast=chapterHubs.find(h=>h.id==='coast')
+ const sites=generateChunk(Math.round(coast.x/32),Math.round(coast.z/32),seed).sites
+ const map={height,sites,stream(){}}
+ const nearHub=resolver.resolve({map,zone:'green',listener:coast,seed,biomeAt})
+ assert.ok(kinds(nearHub,'settlement').some(p=>p.x===coast.x&&p.z===coast.z))
+ const bay=resolver.resolve({map,zone:'green',listener:player(384,106),seed,biomeAt})
+ assert.ok(kinds(bay,'water').length>0,'Silver Coast bay samples')
+ assert.ok(kinds(bay,'water').every(p=>height(p.x,p.z)<waterLevel-.03))
+ const inland=resolver.resolve({map,zone:'green',listener:player(0,0),seed,biomeAt})
+ assert.equal(kinds(inland,'water').length,0,'flat dry test village')
+ const legacy=resolver.resolve({map:{height:()=>4},zone:'peak',listener:player(0,0)})
+ assert.deepEqual(kinds(legacy,'settlement').map(p=>[p.x,p.z]).sort(),[[-8,11],[7,10],[11,2],[-10,-2]].sort())
 })

@@ -10,7 +10,7 @@ const LEGACY = new Set(['coast','peak','eldoria'])
 const TREES = Object.freeze({oak:.7,pine:.72,willow:.82,redwood:.95,palm:.42})
 const GREEN_HOUSES = [[8.7,6.2],[-11,1.8],[-15,8.5],[16,3],[22,9],[-27,20]]
 const GREEN_TREES = [[-6.19,9.33],[-8.37,5.25],[4.99,2.38],[8.43,12.86],[-8.1,-.75],[-9,-12],[8.35,-12]]
-const LEGACY_HOUSES = [[-8,11],[8,11],[-10,-2]]
+const LEGACY_HOUSES = [[-8,11],[7,10],[11,2],[-10,-2]]
 const radii = {water:32,forest:24,wind:48,settlement:30}
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z)
 const strength = v => Math.max(0,Math.min(1,v))
