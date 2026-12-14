@@ -1,4 +1,4 @@
-import {journeys} from './inspiration.js'
+import {journeys, longJourneys} from './inspiration.js'
 
 const supplies=[['ore','Sternenerz'],['thread','Lichtfaden'],['herb','Mondkraut'],['crystal','Runenkristall']]
 // Each stage offers equivalent paths. Choices are saved independently of rewards.
@@ -36,6 +36,9 @@ export const voyages=[
  ...journeys
 ]
 
+// Keep the original export for compatibility with the ten legacy four-stage campaigns.
+export const allVoyages=[...voyages,...longJourneys]
+
 export function initVoyages(r){
  r.stageRewards??={}
  if(typeof r.stageRewards!=='object'||Array.isArray(r.stageRewards))throw Error('Ungültige Etappenboni')
@@ -47,7 +50,7 @@ export function initVoyages(r){
    !Array.isArray(v.steps)||v.steps.length<2||v.steps.length>12||
    !v.steps.every(a=>Array.isArray(a)&&a.length>=1&&a.length<=2&&a.every(x=>typeof x==='string')))throw Error('Ungültige Etappen')
  }
- for(const v of [...voyages,...r.voyages]){
+ for(const v of [...allVoyages,...r.voyages]){
   const choices=r.routes[v.id]??[]
   const paid=r.stageRewards[v.id]??0
   if(!Number.isInteger(paid)||paid<0||paid>=2**v.steps.length)throw Error('Ungültige Etappenboni')
@@ -63,7 +66,7 @@ export function campaignSteps(input){
 
 export function voyagePage(id,api){
  const {s,panel,nav,form,field,select,categories,btn,row,card,esc,toast,go,onSubmit,save,award}=api
- const r=s.rpg, all=[...voyages,...r.voyages]
+ const r=s.rpg, all=[...allVoyages,...r.voyages]
  const show=id=>go('daily',{voyage:id},true)
  const link=(text,id)=>nav(text,'daily',{voyage:id})
  if(id==='new'){
@@ -81,16 +84,16 @@ export function voyagePage(id,api){
  }
  const v=all.find(x=>x.id===id)
  if(!v){
-  panel('Reale Kampagnen',row(link('+ Eigene Kampagne','new'),nav('Dauerquests','daily'))+
+  panel('Reale Kampagnen',card('Alle Kampagnen sind freiwillig. Wähle eine der beiden Varianten, mache Pausen nach Wunsch oder wechsle jederzeit zu einem anderen Abenteuer.')+row(link('+ Eigene Kampagne','new'),nav('Dauerquests','daily'))+
    all.map(x=>card('<small>'+esc(x.guild)+' · '+(r.routes[x.id]?.length||0)+' / '+x.steps.length+'</small><h3>'+esc(x.title)+'</h3><p>'+esc(x.story)+'</p>'+link(s.receipts[x.id]?'Rückblick':'Öffnen',x.id))).join(''))
   return
  }
  const choices=r.routes[id]??[],n=choices.length,done=s.receipts[id]
  function choose(i){
-  if(done||s.receipts[id]||choices.length!==n)return
+  if(done||s.receipts[id]||choices.length!==n||!v.steps[n]?.[i]||(r.routes[id]&&r.routes[id]!==choices))return
   choices.push(i)
   r.routes[id]=choices
-  if(voyages.includes(v)&&!(paid & (1<<n))){
+  if(allVoyages.includes(v)&&n<supplies.length&&!(paid & (1<<n))){
    const [key]=supplies[n]
    r.materials[key]++
    r.stageRewards[id]=paid | (1<<n)
@@ -98,18 +101,19 @@ export function voyagePage(id,api){
   save();show(id)
  }
  function finish(){
+  if(s.receipts[id]||choices.length!==v.steps.length||r.routes[id]!==choices)return
   const note=choices.map((choice,i)=>v.steps[i][choice]).join(' · ')
   if(award({id,title:v.title,cat:v.cat,guild:v.guild,note,points:75,epic:true,repeat:false}))show(id)
  }
  // Older saves can start midway without any earlier stage rewards.
  const paid=r.stageRewards[id]||0
- const bonus=i=>voyages.includes(v)&&!(paid & (1<<i))?' · +1 '+supplies[i][1]:''
+ const bonus=i=>allVoyages.includes(v)&&i<supplies.length&&!(paid & (1<<i))?' · +1 '+supplies[i][1]:''
  panel(v.title,card('<small>'+esc(v.guild)+' · '+n+' / '+v.steps.length+'</small><p>'+esc(v.story)+'</p>','accent')+
   choices.map((choice,i)=>card('✓ '+esc(v.steps[i][choice]))).join('')+
   (done?card('Abgeschlossen · Im Erinnerungsbuch gespeichert.'):
-   (n<v.steps.length?'<h3>Welche Variante hast du erlebt?'+bonus(n)+'</h3>'+v.steps[n].map((step,i)=>card('<p>'+esc(step)+'</p>'+btn('Diese Etappe bestätigen',()=>choose(i)))).join(''):
+   (n<v.steps.length?'<h3>Etappe '+(n+1)+' · Welche Variante hast du erlebt?'+bonus(n)+'</h3>'+v.steps[n].map((step,i)=>card('<p>'+esc(step)+'</p>'+btn('Diese Etappe bestätigen',()=>choose(i)))).join(''):
     btn('Kampagne abschließen · 75 XP',finish))+
-   (n?row(btn('Letzte Wahl zurücknehmen',()=>{choices.pop();save();show(id)},'soft')):''))+
+   (n?row(btn('Letzte Wahl zurücknehmen',()=>{if(s.receipts[id]||choices.length!==n||r.routes[id]!==choices)return;choices.pop();save();show(id)},'soft')):''))+
   (paid?card('<small>Etappenfunde · '+supplies.filter((_,i)=>paid & (1<<i)).map(x=>x[1]).join(' · ')+'</small><p>Die Funde bleiben bei einer Korrektur erhalten. Jede Etappe gibt ihren Fund nur einmal.</p>'+nav('Zur Schmiede','forge')):'')+
   row(link('Alle Kampagnen','list')))
 }

@@ -1,0 +1,5 @@
+# Long voyages (#5)
+
+Eight additional optional real-life campaigns (55 stages, 110 alternative activities), accessible under Dauerquests → Reale Kampagnen. Existing IDs and the ten legacy campaigns remain intact. `allVoyages` is the complete built-in catalogue, `voyages` remains the legacy four-stage export for compatibility. No required outdoor travel, purchases, consecutive days or publication. Longer campaigns use existing routes and receipts. Only the first four stages grant one material each, then final existing 75 XP award; no extra per-stage reward, no duplicate after undo or reload.
+
+CEO: update CAPABILITIES.json realCampaigns and PROJECT_STATE.md to 18 once merged (adjust for other merges). No save-version change or new central registration. No region or enemy dependency. Tests cover both choices for every stage, rollback, persistence, duplicate rewards and discoverability. Browser test: open any new voyage in the existing campaign list, confirm a stage, reload, undo and finish a full path.
