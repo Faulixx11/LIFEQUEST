@@ -4,7 +4,7 @@ import * as T from 'three'
 import {biomes,biomeAt,generateChunk,chunkCollision,landscape,initWilds,wilds,regionAnchors} from '../src/wilds.js'
 import {roadDistance,pondDistance,waterLevel,chunkOrder} from '../src/world-atlas.js'
 import {frontier} from '../src/frontier.js'
-import {chapters} from '../src/journey.js'
+import {chapters,eldoriaChapter} from '../src/journey.js'
 import {field} from '../src/field.js'
 import {initRpg} from '../src/reality.js'
 import {initEconomy,goods} from '../src/economy.js'
@@ -14,15 +14,15 @@ const village={height:()=>2,inside:()=>true,update(){}}
 const blocked=(walls,x,z)=>walls.some(p=>Math.abs(p.x-x)<p.r+.22&&Math.abs(p.z-z)<p.r+.22)
 const seed=86603
 
-test('23 biomes, fixed geographic hubs, water and continuous road network',()=>{
- assert.equal(biomes.length,23)
- assert.equal(new Set(biomes.map(b=>b.id)).size,23)
+test('24 biomes, fixed geographic hubs, water and continuous road network',()=>{
+ assert.equal(biomes.length,24)
+ assert.equal(new Set(biomes.map(b=>b.id)).size,24)
  for(const b of biomes)assert.ok(goods[b.loot],b.id)
  const h=landscape(village,seed)
  const seen=new Set()
  for(let i=-15;i<=15;i++)for(let j=-15;j<=15;j++)seen.add(biomeAt(i*96,j*96,seed).id)
  seen.add(biomeAt(118,10,seed).id)
- assert.equal(seen.size,23)
+ assert.equal(seen.size,24)
  for(const [id,p] of Object.entries(regionAnchors)){
   assert.equal(biomeAt(p.x,p.z,seed).id,id)
   assert.ok(h(p.x,p.z)>waterLevel+.35)
@@ -131,7 +131,7 @@ test('low/high streaming budgets, negative seams and collision before loading',(
 })
 
 test('original frontier chapter hubs retain accessible waypoints',()=>{
- for(const chapter of chapters){
+ for(const chapter of [...chapters.filter(c=>c.id!=='eldoria'),eldoriaChapter]){
   const walls=[]
   const map=frontier({scene:new T.Scene(),block:(x,z,w,d=w)=>walls.push({x,z,w,d}),low:true,chapter})
   assert.equal(map.worldAnchor,regionAnchors[chapter.id])
