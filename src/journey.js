@@ -1,4 +1,5 @@
 import { sealPuzzle } from './seal-puzzle.js'
+import {restorations,normalizeRestoration,restorationAvailable,restorationPage} from './chapter-restoration.js'
 // Persistent chapter state is independent of the scene and of repeat encounters.
 export const chapters = [
   {
@@ -126,6 +127,7 @@ export function initJourney(s) {
       won: raw?.won === true,
       key: raw?.key === true,
       secret: raw?.secret === true,
+      ...(Object.hasOwn(restorations,c.id)?{restoration:normalizeRestoration(c.id,raw?.restoration)}:{})
     }
   }
   const c = chapterAt(s.zone)
@@ -214,6 +216,7 @@ export function journeyPage(page, arg, api, travel) {
         card(j.won ? c.ending : c.story) +
           card(c.route) +
           nav('Kartografenauftrag','fieldwork',c.id) +
+          (restorationAvailable(s,c.id)?nav('Archäologie · '+restorations[c.id].title,'chapterRestoration'):!dungeon&&Object.hasOwn(restorations,c.id)?card('Archäologie: Sprich mit '+c.npc+' und untersuche beide Wegzeichen.'):'') +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
             j.met = true
             save()
@@ -221,7 +224,11 @@ export function journeyPage(page, arg, api, travel) {
           }),
       )
       break
+    case 'chapterRestoration':
+      if(!dungeon && available(s,c) && restorationAvailable(s,c.id))return restorationPage(c,api)
+      return false
     case 'landmark':
+      if(dungeon || !available(s,c) || !Number.isInteger(arg) || arg<0 || arg>=c.landmarks.length)return false
       if (!j.sites.includes(arg)) {
         j.sites.push(arg)
         save()
@@ -235,6 +242,7 @@ export function journeyPage(page, arg, api, travel) {
       if (dungeon && j.key) sealPuzzle(c, j, arg, api)
       break
     case 'chapterSecret':
+      if(!dungeon || !j.key || !available(s,c))return false
       if (!j.secret) {
         j.secret = true
         s.rpg.materials.crystal += 3
