@@ -1,3 +1,5 @@
+import {questPackRows} from './content/quest-packs/index.js'
+
 // Je Zeile: Minuten und Merkmale | Titel | Aufgabe | Abschluss | Material | Voraussetzung.
 // i/o/b: drinnen/draußen/beides, g: gemeinsam, $: Kosten, !: Challenge, +: viel Bewegung,
 // L/F: Lernen/Freizeit, R/N/A/K: ruhig/neugierig/aktiv/kreativ, W/E: Woche/Langzeit.
@@ -48,7 +50,7 @@ const expeditions = [
 ]
 
 function addExpeditions(){
- for(const [id,cat,min,title,desc,goal,materials='Papier, Stift',social=false] of expeditions){
+ for(const [id,cat,min,title,desc,goal,materials='Papier, Stift',social=false] of [...expeditions,...questPackRows]){
   const reference=quests.find(q=>q.cat===cat)
   const challenge=min>=35
   const creative=['Kreativität','Musik','Handwerk','Fotografie','Brettspiele'].includes(cat)

@@ -3,9 +3,9 @@
   "saveVersion": 4,
   "baseline": "99555cc",
   "catalog": {
-    "quests": 616,
+    "quests": 640,
     "categories": 33,
-    "challengesIncluded": 143,
+    "challengesIncluded": 151,
     "routines": 32,
     "epicChallenges": 10,
     "realCampaigns": 10
