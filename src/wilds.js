@@ -2,7 +2,9 @@
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
 import {extraBiomes,atlasBiome,regionAnchors,roadDistance as road,pondDistance as pond,waterBlend,waterLevel,pointInCell,chunkOrder,spatialHash as hash} from './world-atlas.js'
+import {chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,hubSurface,hubReserved,hubStructuresInChunk,drawHubStructure} from './world-hubs.js'
 export {regionAnchors} from './world-atlas.js'
+export {chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint} from './world-hubs.js'
 const {abs,sin,cos,min,max,hypot,floor,round,PI}=Math
 const mix=(a,b,t)=>a+(b-a)*t
 const smooth=(a,b,v)=>{const t=max(0,min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
@@ -67,7 +69,7 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
    return true
   })
  }
- const safe=(x,z,avoid=[],gap=3)=>pointInCell(cx,cz,x,z,(a,b)=>dry(a,b)&&avoid.every(p=>hypot(a-p.x,b-p.z)>gap)&&access(a,b))
+ const safe=(x,z,avoid=[],gap=3)=>pointInCell(cx,cz,x,z,(a,b)=>dry(a,b)&&!hubReserved(a,b)&&avoid.every(p=>hypot(a-p.x,b-p.z)>gap)&&access(a,b))
  if(max(abs(i),abs(j))>=2&&!(i===2&&j===1)&&!(j===0&&i>=2&&i<=4)){
   const x=cx+round(roll()*16-8),z=cz+round(roll()*14-7)
   const r=roll(),loot=r<.12?'chest':r<.21?'camp':r<.61?region.loot:['ore','herb','stone','water'][floor(roll()*4)]
@@ -79,7 +81,7 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
   const type=weather==='Regen'&&roll()<.5?'crab':weather==='Schnee'&&roll()<.5?'owl':roll()<.72?region.foe:'wisp'
   if(pond(cx-9,cz+8)>10){
    const p=outer?safe(cx-9,cz+8,sites,5):{x:cx-9,z:cz+8}
-   if(p)foes.push({...p,type,scale:region.scale})
+   if(p&&!chapterHubAt(p.x,p.z,32))foes.push({...p,type,scale:region.scale})
   }
  }
  if(i===2&&j===0)foes.push({x:72,z:10,type:'mini',scale:1})
@@ -88,13 +90,19 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
   const roll2=n=>hash(i,j,seed^Math.imul(n,0x45d9f3b))
   const id='atlas:v1:'+i+','+j
   const nearby=[...sites]
-  const hub=Object.entries(regionAnchors).find(([,a])=>round(a.x/32)===i&&round(a.z/32)===j)
-  // Place structures before scatter so resources cannot obstruct an entrance.
-  if(hub||roll2(31)<.42){
-   const kind=hub?'settlement':['ruin','grotto','settlement','vista'][floor(roll2(32)*4)]
-   const anchor=hub?.[1]??{x:cx,z:cz}
+  const hub=chapterHubs.find(a=>round(a.x/32)===i&&round(a.z/32)===j)
+  // The authored chapter hub replaces the generic architecture, but keeps
+  // its legacy camp ID; chapter interactions are not generated loot.
+  if(hub){
+   const landmark={x:hub.x,z:hub.z,kind:'settlement',label:hub.name+' · '+hub.label,compact:true,authored:true,id:id+':landmark'}
+   landmarks.push(landmark)
+   const site={x:hub.x,z:hub.z,id:landmark.id,label:landmark.label+' · Rasten',loot:'camp'}
+   sites.push(site);nearby.push(site)
+  }else if(roll2(31)<.42){
+   const kind=['ruin','grotto','settlement','vista'][floor(roll2(32)*4)]
+   const anchor={x:cx,z:cz}
    const p=pointInCell(cx,cz,anchor.x,anchor.z,(x,z)=>{
-    if(abs(x-cx)>8||abs(z-cz)>8||(!hub&&road(x,z)<2.5))return false
+    if(abs(x-cx)>8||abs(z-cz)>8||road(x,z)<2.5||chapterHubAt(x,z,38))return false
     if(nearby.some(q=>hypot(x-q.x,z-q.z)<8)||!dry(x,z)||!access(x,z))return false
     // Keep the entire footprint off the continuous road, not just its centre.
     if(landmarkWalls(kind).some(([dx,dz,r])=>road(x+dx,z+dz)<r+2.6))return false
@@ -102,9 +110,9 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
     return [[0,0],[-5,-4],[5,-4],[0,-6],[-4,3],[4,3]].every(([dx,dz])=>
      dry(x+dx,z+dz)&&abs(outerHeight(x+dx,z+dz,seed)-y)<3.1)
    })
-   const location=p??(hub?safe(anchor.x,anchor.z,nearby,3.5):null)
+   const location=p
    if(location){
-    const label=hub?(hub[0]==='coast'?'Silver Coast · Küstenweg':'Stormpeak · Bergpass'):{
+    const label={
      ruin:'Verlorener Runenhof',grotto:'Verborgene Felsgrotte',settlement:'Wandererstation',vista:'Sternenwarte'
     }[kind]
     const landmark={...location,kind,label,compact:!p,id:id+':landmark'}
@@ -115,7 +123,7 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
   }
   for(let n=0;n<2;n++){
    const p=pointInCell(cx,cz,cx+round(roll2(10+n*2)*22-11),cz+round(roll2(11+n*2)*22-11),(x,z)=>
-    dry(x,z)&&nearby.every(q=>hypot(x-q.x,z-q.z)>5)&&landmarks.every(q=>hypot(x-q.x,z-q.z)>8)&&access(x,z))
+    dry(x,z)&&!hubReserved(x,z)&&nearby.every(q=>hypot(x-q.x,z-q.z)>5)&&landmarks.every(q=>hypot(x-q.x,z-q.z)>8)&&access(x,z))
    if(p){
     const loot=n===0?region.loot:['wood','stone','ore','herb','water'][floor(roll2(19)*5)]
     const site={...p,id:id+':resource:'+n,loot,label:'Vorkommen · '+region.name}
@@ -143,7 +151,7 @@ function outerHeight(x,z,seed){
  const hills=2+ridge*noise(x/26,z/26)+1.4*noise(x/9,z/9)+mountain*18
  const path=min(road(x,z),hypot(x-72,z-10)-6)
  const y=mix(5.5+mountain*13,hills,smooth(2,15,path))
- return mix(.7,y,waterBlend(x,z,seed))
+ return hubSurface(x,z,mix(.7,y,waterBlend(x,z,seed)))
 }
 export function landscape(village,seed){
  return (x,z)=>{
@@ -164,12 +172,13 @@ function propLayout(cell,seed){
  if(max(abs(i),abs(j))<2)return {props,walls}
  for(let n=0;n<22;n++){
   const x=cx+rand()*28-14,z=cz+rand()*28-14,r=.6+rand()*.95
-  if(road(x,z)<3||pond(x,z)<8||outerHeight(x,z,seed)<waterLevel+.35||hypot(x-72,z-10)<10||
+  if(road(x,z)<3||pond(x,z)<8||outerHeight(x,z,seed)<waterLevel+.35||hypot(x-72,z-10)<10||chapterHubAt(x,z,32)||
    [...sites,...foes,...fixed].some(p=>hypot(x-p.x,z-p.z)<3.7)||
    landmarks.some(p=>hypot(x-p.x,z-p.z)<9))continue
   props.push({x,z,r,n})
   walls.push({x,z,r:n%4===0?.7*r:region.shape==='ruin'?1.5:region.shape==='basalt'?.95*r:region.shape==='heath'?.8*r:.44})
  }
+ for(const p of hubStructuresInChunk(i,j))walls.push({x:p.x,z:p.z,r:p.r})
  for(const p of landmarks){
   if(p.compact)continue
   for(const [dx,dz,r] of landmarkWalls(p.kind))walls.push({x:p.x+dx,z:p.z+dz,r})
@@ -307,7 +316,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
    }
    for(let n=0;n<(low?46:135);n++){
     const x=cx+rand()*32-16,z=cz+rand()*32-16
-    if(road(x,z)>1.85&&pond(x,z)>8&&height(x,z)>waterLevel+.3&&!cell.landmarks.some(p=>hypot(p.x-x,p.z-z)<7))place('cone',n%5?region.accent:0xffe6ad,x,height(x,z)+.08,z,.13,.35+rand()*.49,.14,.29,n)
+    if(road(x,z)>1.85&&pond(x,z)>8&&height(x,z)>waterLevel+.3&&!chapterHubAt(x,z,28)&&!cell.landmarks.some(p=>hypot(p.x-x,p.z-z)<7))place('cone',n%5?region.accent:0xffe6ad,x,height(x,z)+.08,z,.13,.35+rand()*.49,.14,.29,n)
    }
   }
   if(i===2&&j===0){
@@ -320,10 +329,13 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     if(h>1)place('crystal',0x5cead2,x,y+h+.6,z,.26,.62,.26)
    }
   }
+  // Authored buildings are batched into their own world chunk, not a separate scene.
+  for(const p of hubStructuresInChunk(i,j))drawHubStructure(place,height,p)
   // Landmark meshes stay after the associated discovery reward is collected.
   for(const p of cell.landmarks){
    const {x,z,kind,compact}=p,y=height(x,z),c=region.accent
    const stone=0x777483,trim=0xe0c797
+   if(p.authored)continue
    if(compact){
     for(const d of [-1,1]){
      const px=x+d*2
@@ -472,11 +484,12 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  function inside(x,z){
   if(!Number.isFinite(x)||!Number.isFinite(z)||(x>=97.6&&!w.open))return false
   if(max(abs(x),abs(z))<=48)return village.inside(x,z)
-  if(pond(x,z)<=6.35||height(x,z)<waterLevel+.15)return false
+  if((pond(x,z)<=6.35&&!chapterHubAt(x,z,34))||height(x,z)<waterLevel+.15)return false
   const i=round(x/32),j=round(z/32)
   const is=[i],js=[j]
-  if(x-i*32>14)is.push(i+1);if(x-i*32< -14)is.push(i-1)
-  if(z-j*32>14)js.push(j+1);if(z-j*32< -14)js.push(j-1)
+  // Authored footprints may extend farther than procedural prop footprints.
+  if(x-i*32>12)is.push(i+1);if(x-i*32< -12)is.push(i-1)
+  if(z-j*32>12)js.push(j+1);if(z-j*32< -12)js.push(j-1)
   for(const a of is)for(const b of js)
    if(collision(a,b).some(p=>abs(x-p.x)<p.r+.22&&abs(z-p.z)<p.r+.22))return false
   return true
@@ -511,6 +524,6 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
    if(item.children.length===4)item.children[3].position.y=1.83+.18*sin(2*t)
   }
  }
- return {height,inside,safeSpawn,update,stream,get sites(){return spots},get foes(){return foes},
+ return {height,inside,safeSpawn,update,stream,chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,get sites(){return spots},get foes(){return foes},
   get streaming(){return {active:cells.size,pending,lastLoaded,lastLoadMs,maxChunkMs,radius,budget,collisionCache:collisionCache.size}}}
 }
