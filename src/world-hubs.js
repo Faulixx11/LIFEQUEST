@@ -19,7 +19,7 @@ const layouts={
 const common=[[0,0],[0,12],[-2,7],[0,-18],[-14,6],[13,-9],[12,4],[-12,-8]]
 const encounters={coast:[[5,-3],[-9,-6],[-3,-14]],peak:[[-6,-4],[7,-5],[-3,-15]],eldoria:[[5,-3],[-9,-6],[-3,-14]]}
 export const chapterHubs=Object.freeze(Object.entries(layouts).map(([id,l])=>Object.freeze({
- id,...regionAnchors[id],name:l.name,label:l.label,elevation:l.elevation,
+ id,...regionAnchors[id],biome:id==='eldoria'?'ruins':id,name:l.name,label:l.label,elevation:l.elevation,
  palette:Object.freeze(l.palette),structures:Object.freeze(l.structures),
  reserved:Object.freeze([...common,...encounters[id]].map(p=>Object.freeze(p)))
 })))
@@ -101,6 +101,7 @@ export function drawHubStructure(place,height,p,h=p.hub){
  }else{
   box(stone,0,.45,0,1.9,.9,1.9)
   box(roof,0,1.4,0,.8,1.3,.8)
+  box(stone,0,2.1,0,1.05,.18,1.05)
   crystal(glow,0,2.65,0,.45,1.6)
  }
 }
