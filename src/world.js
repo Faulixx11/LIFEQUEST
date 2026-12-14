@@ -81,7 +81,8 @@ function ribbon(parent,c,fn1,fn2){
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(ix);g.computeVertexNormals();mesh(parent,g,c,0,0,0)
 }
 export const areas=[['Dorfplatz',0,2,1],['Muschelstrand',-5,16,1],['Apfelhain',-14,4,1],['Blütenwiese',10,10,2],['Wasserfall',0,-12,3],['Felsengrat',-10,-11,4],['Geheimgarten',13,-7,5],['Sterneninsel',28,-1,6],['Aussichtsdeck',30,1,7]]
-export const rooms=['Wohnzimmer','Schlafzimmer','Küche','Atelier']
+import {gallery} from './gallery.js'
+export const rooms=['Wohnzimmer','Schlafzimmer','Küche','Atelier','Erinnerungsmuseum']
 const wood='#985939',cream='#fff0c1'
 export function world(canvas,s,hook){
  const r=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false})
@@ -291,7 +292,7 @@ export function world(canvas,s,hook){
    let w=roomW()
    scene.background=C('#725746')
    for(let i=0;i<20;i++)box(floor,i%2?'#dc9a68':'#eab27e',0,-.09,-4.75+i*.5,w*2,.18,.492)
-   let wallpaper=['#fff0cf','#e4deff','#c6efe7','#f7dfb3'][room]
+   let wallpaper=['#fff0cf','#e4deff','#c6efe7','#f7dfb3','#24465b'][room]
    box(fixed,wallpaper,0,1.75,-5,w*2,3.5,.18)
    for(let k of [-1,1]){
     box(fixed,wallpaper,k*w,1.75,0,.18,3.5,10)
@@ -300,7 +301,8 @@ export function world(canvas,s,hook){
     for(let a of [-1,1])for(let j of [-1,1])box(fixed,'#a4e3f8',k*3+a*.54,2+j*.45,-4.73,.98,.78,.09)
    }
    box(fixed,wood,0,3.55,-5,w*2,.19,.24)
-   box(floor,['#e88160','#9c90d0','#58b7a4','#4899a4'][room],0,.008,0,5,.02,3.5)
+   box(floor,['#e88160','#9c90d0','#58b7a4','#4899a4','#17556a'][room],0,.008,0,5,.02,3.5)
+   if(room===4)gallery(root,s.journal||[],mark,block)
    let glow=new T.PointLight(0xffb762,18,10);glow.position.set(1,3,-2);root.add(glow)
    mark(0,4,1.48,'exit',0,'Nach draußen')
    if(room===0&&s.trophy){
@@ -495,7 +497,7 @@ export function world(canvas,s,hook){
  }
  function enter(n){
   if(room<0)previous=player.clone()
-  room=n;player.copy(n<0?previous||v(0,0,4.7):v(0,0,2.4));camYaw=0;setup();hook.hud()
+  room=n;player.copy(n<0?previous||v(0,0,4.7):v(0,0,n===4?1.8:2.4));camYaw=0;setup();hook.hud()
  }
  function preview(style){clear(hero);hero=person(style);root.add(hero);hero.position.copy(player);previewed=true}
  function switchTo(zone,x,z){

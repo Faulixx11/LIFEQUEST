@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {part,rod,gem,ring,sphere} from './traveler.js'
 export const symbols=['Blatt','Stern','Mond']
-export function temple({scene,block,s,low}){
- scene.background=new T.Color('#101434');scene.fog=new T.FogExp2('#28345c',.033)
+export function temple({scene,block,s,low,chapter,solved=s.seals}){
+ const tide=chapter?.id==='coast',storm=chapter?.id==='peak'
+ const sky=tide?'#053553':storm?'#381738':'#101434'
+ scene.background=new T.Color(sky);scene.fog=new T.FogExp2(chapter?sky:'#28345c',.033)
  scene.add(new T.HemisphereLight('#a5dbff','#ae70b9',1.25))
  const sun=new T.DirectionalLight('#b8e4ff',1.9);sun.position.set(-16,30,-15)
  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,far:90});sun.castShadow=!low;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0003;scene.add(sun)
- const slate='#434868',slab='#64698b',trim='#d1a96c',aqua='#60ffff',indigo='#8671ff'
+ const slate=tide?'#065965':storm?'#6c3654':'#434868',slab=tide?'#45ad9d':storm?'#b96131':'#64698b',trim='#d1a96c',aqua=storm?'#ffffa6':'#60ffff',indigo=tide?'#8affdd':storm?'#ff9b37':'#8671ff'
  const bricks=[],post=new T.Object3D()
  let seed=127
  const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -41,6 +43,23 @@ export function temple({scene,block,s,low}){
   for(let k of [-1,1])cube(slate,k*size,2.4,z,1.4,6,1.5)
   for(let j=0;j<=18;j++){let a=j*Math.PI/18;cube(j%3?slate:trim,size*Math.cos(a),5+size*Math.sin(a),z,size*.22,size*.22,1.45)}
  }
+ if(tide){
+  const sea=part(scene,new T.PlaneGeometry(150,150),'#14779a',0,-.8,0)
+  sea.rotation.x=-Math.PI/2
+  for(let k of [-1,1])for(let i=0;i<42;i++){
+   const z=rnd()*46-27,x=k*(z<-6?11:z<3?4.7:9.6)
+   if(k===1&&z>6&&z<14)continue
+   for(let j=0;j<3;j++)cube(j===1?'#de707f':'#e2b59b',x+k*rnd(),.5,z+.4*j,.25,1+rnd()*3,.25,.5*j)
+  }
+ }
+ if(storm){
+  for(let k of [-1,1])for(let j=0;j<7;j++){
+   const z=-25+3*j
+   cube(trim,k*11,2,z,.24,7,.25)
+   gem(scene,'#ffe178',k*11,6,z,.6,1.8)
+  }
+  for(let j=0;j<4;j++)ring(scene,j%2?aqua:indigo,0,9,-16,5+j*.7,.073).rotation.x=.85+j*.25
+ }
  const blocks=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.72}),bricks.length)
  bricks.forEach(([m,c],i)=>{blocks.setMatrixAt(i,m);blocks.setColorAt(i,c)});blocks.castShadow=blocks.receiveShadow=true;scene.add(blocks)
  let floorRing=(x,z,r,c)=>{let o=ring(scene,c,x,.025,z,r,.025);o.rotation.x=-Math.PI/2;return o}
@@ -57,6 +76,6 @@ export function temple({scene,block,s,low}){
  let points=new T.Points(g,new T.PointsMaterial({color:'#bcffff',size:.062,transparent:true,opacity:.8}));scene.add(points)
  for(let j=0;j<2;j++){let o=ring(scene,j?indigo:aqua,0,6,-27,3+j*.6,.06);sp.push(o)}
  sphere(scene,'#ccfffd',0,6,-27,2.4,2.4,.15,true)
- door.position.y=s.seals.length===3?-6:0
- return {inside,height:()=>0,update(t,dt){points.position.y=.67*Math.sin(t*.56);sp.forEach((m,i)=>m.rotation.y=.5*Math.sin(t+i));if(s.seals.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
+ door.position.y=solved.length===3?-6:0
+ return {inside,height:()=>0,update(t,dt){points.position.y=.67*Math.sin(t*.56);sp.forEach((m,i)=>m.rotation.y=.5*Math.sin(t+i));if(solved.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
 }

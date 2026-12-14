@@ -1,4 +1,6 @@
 // Die Bewohner der Insel. Selbst erstellte Figuren beginnen ohne Text.
+import {recordActivity} from './activity.js'
+import {grant} from './reality.js'
 const colours = ['#7a4531', '#a46346', '#cb815b', '#e3ac7f', '#f7cfa4', '#58372e']
 function islander(name, role, interest, home, dialog, quest, skin, hair, shirt, pants, cut, hat, bag, glasses) {
   return {name, role, interest, home, dialog, quest,
@@ -318,7 +320,16 @@ export function life(page, api, arg) {
         if(e.done?.includes(date)) return
         ;(e.done??=[]).push(date)
         const linked=api.dailyTemplates().find(q=>q.id===e.routine)
-        const ok=api.award(linked||{id,title:e.title,cat:e.cat,min:toMin(e.end)-toMin(e.start),level:1})
+        if(linked){
+          const uid=crypto.getRandomValues(new Uint32Array(4)).join('-')
+          const {error,entry}=recordActivity(s,linked,{on:date,eventId:e.id,uid},grant)
+          if(error){e.done.pop();api.toast(error);return}
+          api.refresh()
+          api.toast(entry.xp?'+'+entry.xp+' XP · '+entry.reward.bonus:'Im Verlauf gespeichert · '+entry.reason)
+          back()
+          return
+        }
+        const ok=api.award({id,title:e.title,cat:e.cat,min:toMin(e.end)-toMin(e.start),level:1})
         if(!ok && !s.history.some(h=>h.id===id)) e.done.pop()
         api.save()
         back()
@@ -449,7 +460,7 @@ export function life(page, api, arg) {
         <small>Das Bild wird lokal verkleinert und ist im JSON-Export enthalten.</small>
         ${button('Foto entfernen',b=>{photo='';b.form.elements.namedItem('photo').value='';b.form.querySelector('[data-photo]').innerHTML=''})}
         ${sub('Eintrag speichern',back)}${old?del('Eintrag löschen',journal,i,back):''}</form>`,f=>{
-          const entry={title:text(f,'title'),date:text(f,'date'),kind:text(f,'kind'),note:text(f,'note'),photo}
+          const entry={title:text(f,'title'),date:text(f,'date'),kind:text(f,'kind'),note:text(f,'note'),photo,exhibit:!!old?.exhibit}
           if(!entry.title) return error(f,'Bitte gib dem Eintrag einen Titel.')
           if(old) journal[i]=entry
           else journal.unshift(entry)
@@ -486,6 +497,12 @@ export function life(page, api, arg) {
       ${safePic(m.photo)?'<img loading="lazy" alt="Erinnerungsfoto" class="lqPic" src="'+m.photo+'">':''}
       <p class="lqMemo">${E(m.note)}</p>
       ${button('Bearbeiten',()=>go('book',{tab,mode:'edit',index:i}))}
+      ${button(m.exhibit?'Aus Ausstellung nehmen':'Im Museum ausstellen',()=>{
+        if(!m.exhibit&&journal.filter(x=>x.exhibit).length>=6)return toast('Sechs Plätze belegt. Nimm zuerst ein Exponat zurück.')
+        m.exhibit=!m.exhibit
+        save('',true)
+        back()
+      })}
       </article>`).join('')
     const exportBook=()=>{
       const file=new Blob([JSON.stringify(journal,null,2)],{type:'application/json'})
@@ -496,7 +513,17 @@ export function life(page, api, arg) {
       setTimeout(()=>URL.revokeObjectURL(a.href),3000)
     }
     view(title,header+`<div class="lqButtons">${button('+ Erinnerung',()=>go('book',{tab,mode:'edit'}),false)}${journal.length?button('Buch exportieren',exportBook):''}</div>
+      ${button('Museum betreten · '+journal.filter(x=>x.exhibit).length+'/6',()=>go('museum'))}
+      <label>Im Buch suchen<input type="search" placeholder="Titel, Datum, Art oder Notiz" data-search></label>
       ${rows||'<div class="card"><h3>Deine erste Seite</h3><p>Welchen Moment von heute würdest du gern noch einmal erleben? Eine Zeile oder ein Foto reicht.</p></div>'}`)
+    const search=document.querySelector('[data-search]')
+    search.oninput=()=>{
+      const query=search.value.trim().toLocaleLowerCase('de')
+      document.querySelectorAll('.lqLife article').forEach((el,i)=>{
+        const m=entries[i].entry
+        el.hidden=![m.title,m.date,m.kind,m.note].join(' ').toLocaleLowerCase('de').includes(query)
+      })
+    }
     return
   }
   if(page==='settings') {
@@ -506,19 +533,26 @@ export function life(page, api, arg) {
       ${choose('Jahreszeit','season',s.season,['Auto','Frühling','Sommer','Herbst','Winter'])}
       ${choose('Grafik','quality',s.quality,['Auto',['Low','Niedrig'],['Medium','Mittel'],['High','Hoch'],'Ultra'])}</div>
       ${check('Isometrische Kamera','iso',s.iso)}
-      <label>Lautstärke <output>${Number(s.volume)} %</output><input name="volume" type="range" min="0" max="100" value="${Number(s.volume)}"></label>
+      ${choose('Kampfschwierigkeit','difficulty',String(s.rpg.difficulty),[['0.55','Ruhig'],['1','Standard'],['1.35','Fordernd']])}
+      ${[['volume','Effekte'],['music','Musik'],['ambience','Atmosphäre']].map(([key,title])=>
+       `<label>${title} <output>${Number(s[key])} %</output><input name="${key}" type="range" min="0" max="100" value="${Number(s[key])}"></label>`).join('')}
       ${sub('Übernehmen',api.close)}</form>
-      <h3>Spielstand</h3>
+      <h3>Spielstand</h3><small data-capacity></small>
       <small>Deine Insel wird auf diesem Gerät gespeichert. Mit einem JSON-Export kannst du sie in einen anderen Browser mitnehmen. Darin stehen auch deine Notizen, Termine und Fotos.</small>
       <div class="lqButtons">${button('JSON exportieren',()=>api.download(),false)}${button('JSON importieren',()=>api.upload())}</div>
-      <div class="lqButtons">${button('Sicherung anlegen',()=>api.backup())}${button('Wiederherstellen',()=>api.restore())}</div>
+      <div class="lqButtons">${button('Sicherung anlegen',()=>api.backup())}${button('Wiederherstellen',()=>api.restore())}${button('Stand vor Import',()=>api.restore(null,'previous'))}</div>
       <h3>Personalisieren</h3><div class="lqButtons">${button('Profil',()=>go('profile'))}${button('Eigene Quest',()=>go('custom'))}${button('Figuren',()=>go('people'))}</div>`,f=>{
         for(const k of ['weather','time','season','quality']) s[k]=text(f,k)
-        s.volume=+text(f,'volume')
+        for(const k of ['volume','music','ambience'])s[k]=+text(f,k)
+        s.rpg.difficulty=+text(f,'difficulty')
+        api.sound()
         s.iso=f.elements.namedItem('iso').checked
         api.close()
         save('Einstellungen übernommen.',true)
       })
-    form.oninput=()=>{form.querySelector('output').value=text(form,'volume')+' %'}
+    navigator.storage?.estimate?.().then(({usage,quota})=>{
+      if(quota)form.parentElement?.querySelector('[data-capacity]')?.replaceChildren('Website-Speicher · ca. '+Math.ceil(usage/1048576)+' von '+Math.floor(quota/1048576)+' MiB')
+    }).catch(()=>{})
+    form.oninput=e=>{if(e.target.type==='range')e.target.parentElement.querySelector('output').value=e.target.value+' %'}
   }
 }

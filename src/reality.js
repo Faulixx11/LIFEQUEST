@@ -1,9 +1,12 @@
 // ASCENSION • Garantierte Belohnungen. Keine Auslosungen oder Fristen.
+import {initActivity} from './activity.js'
+import {activityPage} from './activity-ui.js'
 const materialNames={ore:'Sternenerz',crystal:'Runenkristall',herb:'Mondkraut',thread:'Lichtfaden'}
 const materialCats={ore:['Praktische Fähigkeiten','Handwerk','Bewegung','Haushalt','Selbstständigkeit','Persönliche Projekte','Programmierung'],thread:['Kreativität','Musik','Freundschaften','Kommunikation','Fotografie','Spaß'],herb:['Erholung','Gesundheit','Natur','Kochen','Freizeit','Entspannung']}
 const materialFor=cat=>Object.keys(materialCats).find(k=>materialCats[k].includes(cat))||'crystal'
 const homes=['Erholung','Schule','Allgemeinwissen','Kochen','Kreativität','Musik','Bewegung','Natur','Entdeckung']
-const guilds=['Freie Reisende','Archiv der Gelehrten','Waldhüter','Pfadfinder','Werkbund','Klanggilde','Sternenorden','Tafelrunde']
+import {houses} from './guilds.js'
+const guilds=['Freie Reisende',...houses.map(h=>h[0])]
 const defaults=[
  ['school','Ganzer Schultag','Schule',100,1,'Schultag ohne einzeln gebuchte Unterrichtsstunde'],
  ['study','Lernen','Lernen',25,1,'Eine Lerneinheit in deinem Tempo',15],
@@ -39,7 +42,11 @@ const defaults=[
  ['plan','Ein Vorhaben planen','Organisation',30,0,'Einen nächsten machbaren Schritt festgelegt']
 ].map(([id,title,cat,points,building,desc,min=0])=>({id:'routine-'+id,title,cat,points,building,desc,min,level:1,material:materialFor(cat),permanent:true,repeat:true}))
 
-const equipment={
+import { additions, blueprints, quote, craft, activeSets, sets, claim, signatures, mastery } from './forge.js'
+import { mountTreasury } from './treasury.js'
+
+export const equipment={
+ ...additions,
  spark:['weapon','Reisefunke','Ein kleiner Fokus aus Greenhaven.','Start',{}],
  sun:['weapon','Sonnenklinge','Die goldene Rune bündelt deinen Lichtstoß.','Silbertruhe oder Schmiede',{power:7,magicBonus:2}],
  frost:['weapon','Raureifstab','Ein Splitter der gefrorenen Quelle.','Silbertruhe oder Schmiede',{magicBonus:10,vitality:5}],
@@ -78,9 +85,10 @@ const skillList=[
  ['frost','Winteratem','Magie','Frost hält eine Sekunde länger','arc'],
  ['craft','Runenweber','Werkstatt','2 Essenz Rabatt auf jedes Rezept'],
  ['luck','Schatzkarte','Werkstatt','+2 Schatzpunkte je echtem Erlebnis','craft'],
- ['bond','Seelenband','Gefährten','Mit Begleiter +10 Leben und +2 Kraft']
+ ['bond','Seelenband','Gefährten','Mit Begleiter +10 Leben und +2 Kraft'],
+ ['mastery','Klassenmeisterschaft','Klasse','Dein aktiver Klassenbonus entwickelt sich mit.','power']
 ]
-const chests=[
+export const chests=[
  [10,'Holztruhe','#df9957',['+ore','+thread']],
  [20,'Eisentruhe','#96b8cc',['+crystal','+herb']],
  [30,'Silbertruhe','#cdf5ff',['sun','frost','storm']],
@@ -91,7 +99,7 @@ const chests=[
  [380,'Himmelstruhe','#a0b6ff',['dawn','night']],
  [550,'Ascension-Truhe','#e6b1ff',['sky','root']]
 ]
-const recipes={oak:[8,{ore:2,thread:1}],moon:[12,{crystal:3,thread:2}],flame:[14,{ore:4,herb:2}],sun:[15,{ore:4,thread:2}],frost:[15,{crystal:4,herb:2}],storm:[15,{thread:4,crystal:2}],fox:[12,{herb:3,ore:1}],moth:[12,{thread:3,herb:1}],wisp:[12,{crystal:3,herb:1}]}
+const slots=['weapon','armor','charm','pet','rune']
 const names={power:'Kraft',armorBonus:'Schutz',magicBonus:'Magie',vitality:'Leben',speed:'% Tempo'}
 const bonuses=a=>Object.entries(a).filter(([,n])=>n).map(([k,n])=>'+'+n+' '+names[k]).join(' · ')
 const dateKey=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
@@ -99,18 +107,21 @@ const milestones=[1,5,10,20,50]
 export function stats(s){
  const r=s.rpg,skill=k=>r.skills.includes(k)
  const total={power:skill('power')?4:0,magicBonus:skill('arc')?5:0,vitality:skill('heart')?18:0,armorBonus:skill('guard')?2:0,speed:0}
- for(let effect of [classes[r.class]?.[1],...[r.weapon,r.armor,r.pet,r.charm].map(k=>equipment[k]?.[4])])if(effect)for(let [k,n] of Object.entries(effect))total[k]+=n
+ for(let effect of [classes[r.class]?.[1],...slots.map(k=>equipment[r[k]]?.[4]),...activeSets(r).map(set=>set[2])])if(effect)for(let [k,n] of Object.entries(effect))total[k]+=n
  if(r.pet){if(skill('bond')){total.vitality+=10;total.power+=2}if(r.class==='Summoner')total.magicBonus+=5}
  Object.assign(r,total,{speedBonus:1+total.speed/100})
 }
 export function initRpg(s){
  const r=s.rpg??={}
  const old=s.history?.length||0
- const base={weapon:'spark',armor:'cloth',pet:'',charm:'',class:'Explorer',owned:['spark','cloth'],skills:[],materials:{ore:old,crystal:0,herb:0,thread:old},petNames:{},treasure:10*old,essence:old*5,key:old>=5,points:Math.min(11,Math.floor(old/2)),routines:[],counts:{},opened:{},epics:{},experiences:old,creative:false}
+ const base={rune:'',weapon:'spark',armor:'cloth',pet:'',charm:'',class:'Explorer',owned:['spark','cloth'],skills:[],materials:{ore:old,crystal:0,herb:0,thread:old},petNames:{},treasure:10*old,essence:old*5,key:old>=5,points:Math.min(skillList.length,Math.floor(old/2)),routines:[],counts:{},opened:{},epics:{},experiences:old,creative:false}
  for(let [k,v] of Object.entries(base))r[k]??=v
  for(let k of Object.keys(materialNames))r.materials[k]??=0
+ initActivity(s)
  if(!Object.hasOwn(classes,r.class))r.class='Explorer'
- for(let k of ['weapon','armor','pet','charm'])if(equipment[r[k]]?.[0]!==k||!r.owned.includes(r[k]))r[k]=base[k]
+ for(let k of slots)if(equipment[r[k]]?.[0]!==k||!r.owned.includes(r[k]))r[k]=base[k]
+ if (Array.isArray(r.opened) || typeof r.opened!=='object') throw Error('Ungültige Truhendaten')
+ for (const [i,id] of Object.entries(r.opened)) if (!chests[i]?.[3]?.includes(id)) throw Error('Unbekannter Schatz')
  stats(s)
 }
 export function dailyTemplates(s){return [...s.rpg.routines,...defaults]}
@@ -119,7 +130,7 @@ export function check(s,q){
  if(last&&(!q.repeat||last===today||q.repeat==='weekly'&&Date.parse(today)-Date.parse(last)<604800000))return 'Bereits bestätigt.'
  const school='routine-school',lesson='routine-lesson'
  if((q.id===school&&s.receipts[lesson]===today)||(q.id===lesson&&s.receipts[school]===today))return 'Der Schultag und seine Stunden zählen nur einmal.'
- const same=s.history.filter(h=>dateKey(new Date(h.date))===today)
+ const same=s.history.filter(h=>h.xp!==0&&dateKey(new Date(h.date))===today)
  if(same.some(h=>h.title.trim().toLowerCase()===q.title.trim().toLowerCase()))return 'Diese Aktivität ist heute schon eingetragen.'
  if(['Bewegung','Lernen','Schule'].includes(q.cat)&&same.filter(h=>h.cat===q.cat).length>=3)return 'Für diesen Bereich hast du heute alle Boni erhalten. Zeit für eine Pause?'
  return ''
@@ -154,28 +165,28 @@ const epics=[
  ['Stadt der Zukunft','Allgemeinwissen','Greenhaven braucht Platz für mehr als eine Gilde.',['Wähle eine Stadt am Wasser und betrachte ihren Grundriss.','Plane ein Stadtviertel mit kurzen Wegen und einem Park.','Erkläre, wie es bei großer Hitze angenehm bleiben könnte.']]
 ]
 const resources=(o)=>Object.entries(o).map(([m,n])=>n+' × '+materialNames[m]).join(' · ')
-const chestArt=(hue,opened)=>`<div aria-hidden="true" class="rvbox ${opened?'rvopen':''}" style="--metal:${hue}"><i></i><b>✦</b><em>✧　✦　✧</em></div>`
+const treasuryView = (aisle,opening=false) =>
+ '<div><canvas id="treasury" aria-label="Schatzkammer" '+(aisle?'tabindex="0"':'')+'></canvas>'+
+ (aisle?'<b id="treasuryLabel" aria-live="polite"></b><div class="row">'+
+ '<button type="button" class="soft" id="treasuryPrev" aria-label="Vorige Truhe">←</button>'+
+ '<button type="button" id="treasuryVisit">Truhe ansehen</button>'+
+ '<button type="button" class="soft" id="treasuryNext" aria-label="Nächste Truhe">→</button></div>':
+ opening?'<button type="button" id="treasurySkip" class="soft mini">Überspringen</button>':'')+'</div>'
 const specialCSS=`<style>
-.rvbox{position:relative;width:120px;height:95px;margin:12px auto 20px;isolation:isolate;filter:drop-shadow(0 6px 6px #0004);color:var(--metal)}
-.rvbox:before,.rvbox i{content:"";position:absolute;box-sizing:border-box;left:8px;right:8px;height:44px;bottom:0;background:linear-gradient(90deg,#181e2a 3%,var(--metal) 5% 11%,#5b402d 12%,#9a6540 48%,#67422c 86%,var(--metal) 88% 94%,#232a37 96%);border:4px solid currentColor;border-radius:4px 4px 12px 12px;box-shadow:inset 0 0 12px #100f19aa}
-.rvbox i{bottom:42px;height:34px;border-radius:22px 22px 4px 4px;transform-origin:top;z-index:-1}
-.rvbox b{position:absolute;left:43px;bottom:24px;width:34px;height:34px;text-align:center;line-height:28px;background:#1f2936;border:3px solid currentColor;font-size:21px;border-radius:12px}
-.rvbox em{position:absolute;opacity:0;top:15px;text-align:center;width:100%;font-size:21px;font-style:normal;text-shadow:0 0 5px #fff}
-.rvopen{margin-top:42px;filter:drop-shadow(0 -10px 24px var(--metal))}
-.rvopen i{transform:translateY(-28px) rotate(-8deg)}
-.rvopen em{opacity:1}.rvbar{display:block;width:100%;height:8px;border:0;background:#9994;accent-color:#c99541;border-radius:12px;margin:10px 0}
+#treasury{width:100%;height:clamp(170px,30dvh,230px);display:block;touch-action:pan-y;border-radius:20px;margin:12px 0;background:#111b34;cursor:pointer}
+.talentTree{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:8px;align-items:end}
+.talentNode .card{padding:10px;margin:4px 0;overflow-wrap:anywhere}
+.talentNode button{max-width:100%;font-size:13px}
+.rvbar{display:block;width:100%;height:8px;border:0;background:#9994;accent-color:#c99541;border-radius:12px;margin:10px 0}
 .rvbar::-webkit-progress-bar{background:#aaa3;border-radius:12px}
 .rvbar::-webkit-progress-value{background:linear-gradient(90deg,#d59943,#ffe1a3);border-radius:12px}
-@media(prefers-reduced-motion:no-preference){.rvopen i{animation:rvlid .65s ease-out}.rvopen em{animation:rvstars 1.2s ease-out}}
-@keyframes rvlid{from{transform:none}70%{transform:translateY(-35px) rotate(-12deg)}}
-@keyframes rvstars{0%,30%{transform:translateY(25px) scale(.3);opacity:0}70%{transform:translateY(-18px) scale(1.3);opacity:1}}
 </style>`
 const bar=(n,max)=>'<progress class="rvbar" max="'+max+'" value="'+Math.min(n,max)+'" aria-label="Fortschritt"></progress>'
 export function reality(page,arg,api){
  const {s,panel,btn,nav,row,gr,card,field,select,esc,form,onSubmit,go,toast,save,refresh,award,categories}=api
  const r=s.rpg, view=(t,html)=>panel(t,specialCSS+html)
  const jump=(p=page,a)=>go(p,a,true)
- const earned=id=>r.owned.includes(id),own=id=>{if(!earned(id))r.owned.push(id)}
+ const earned=id=>r.owned.includes(id)
  const update=(p=page,a)=>{stats(s);refresh();jump(p,a)}
  const itemName=id=>id.startsWith('+')?'3 × '+materialNames[id.slice(1)]:equipment[id]?.[1]||''
  const desc=id=>id.startsWith('+')?'Direkt für die Schmiede':bonuses(equipment[id]?.[4]||{})
@@ -186,7 +197,7 @@ export function reality(page,arg,api){
  }
  const item=(id,extra='')=>{
   let [slot,name,story,how]=equipment[id],active=r[slot]===id
-  return card('<small>'+esc(how)+(active?' · Aktiv':earned(id)?' · Im Besitz':' · Noch gesperrt')+'</small><h4>'+name+'</h4><p>'+story+'</p><b>'+desc(id)+'</b>'+extra+(active?['pet','charm'].includes(slot)?row(btn(slot==='pet'?'Pausieren':'Ablegen',()=>{r[slot]='';update()},'soft')):'':earned(id)?row(btn(slot==='pet'?'Mitnehmen':'Anlegen',()=>equip(id))):''),active?'accent':'')
+  return card('<small>'+esc(how)+(active?' · Aktiv':earned(id)?' · Im Besitz':' · Noch gesperrt')+'</small><h4>'+name+'</h4><p>'+story+'</p><b>'+desc(id)+'</b>'+extra+(active?['pet','charm','rune'].includes(slot)?row(btn(slot==='pet'?'Pausieren':'Ablegen',()=>{r[slot]='';update()},'soft')):'':earned(id)?row(btn(slot==='pet'?'Mitnehmen':'Anlegen',()=>equip(id))):''),active?'accent':'')
  }
  const rvnav=()=>row(nav('Lebenspfad','reality'),nav('Schatzkammer','vault'),nav('Schmiede','forge'),nav('Ausrüstung','gear'))
  const detail=q=>'<small>+'+q.points+' XP · +'+Math.round(q.points*.8)+' Gold · +5 Essenz · +'+(r.skills.includes('luck')?12:10)+' Schatzpunkte</small>'
@@ -198,30 +209,19 @@ export function reality(page,arg,api){
   gr(...[['epic','Große Abenteuer'],['quests','Questbuch'],['generator','Ideen finden'],['week','Wochenplan'],['gear','Ausrüstung'],['skills','Talente'],['forge','Schmiede'],['pet','Begleiter']].map(([k,n])=>nav(n,k,undefined,'soft tile')))+'<small>Dein Fortschritt bleibt bestehen, auch wenn du eine Pause machst. Alle Bestätigungen sind freiwillig.</small>');return
  }
  if(page==='daily'){
-  const list=dailyTemplates(s),q=list.find(q=>q.id===arg),custom=r.routines.includes(q)
+  const list=dailyTemplates(s)
   if(arg==='new'||(typeof arg==='object'&&arg?.edit)){
    const old=r.routines.find(q=>q.id===arg?.edit),o=old||{}
-   view(old?'Dauerquest ändern':'Eigene Dauerquest',form(field('Name','title',o.title,'text','required maxlength="64"')+field('Beschreibung','desc',o.desc,'text','maxlength="180"')+gr(field('Symbol','symbol',o.symbol||'✦','text','maxlength="4"'),select('Kategorie','cat',categories,o.cat||'Kreativität'),field('Minuten (0 für flexibel)','min',o.min??15,'number','required min="0" max="1440"'),field('XP für das Spiel','points',o.points??35,'number','required min="1" max="100"'),select('Rhythmus','repeat',[['daily','Einmal pro Tag'],['weekly','Alle sieben Tage']],o.repeat==='weekly'?'weekly':'daily'),select('Material','material',Object.entries(materialNames),o.material),select('Gebäude','building',s.buildings.map((b,i)=>[i,b.name]),o.building),select('Gilde','guild',guilds,o.guild))+field('Persönliches Ziel (optional)','goal',o.goal,'text','maxlength="120"')+'<small>Die Zeit ist ein Richtwert. Im Wochenplan kannst du die Quest einem Termin zuordnen.</small>',old?'Änderungen speichern':'Dauerquest erstellen'))
+   view(old?'Dauerquest ändern':'Eigene Dauerquest',form(field('Name','title',o.title,'text','required maxlength="64"')+field('Beschreibung','desc',o.desc,'text','maxlength="180"')+gr(field('Symbol','symbol',o.symbol||'✦','text','maxlength="4"'),field('Einheit','unit',o.unit||'Einheit','text','maxlength="32"'),select('Kategorie','cat',categories,o.cat||'Kreativität'),field('Minuten (0 für flexibel)','min',o.min??15,'number','required min="0" max="1440"'),field('XP für das Spiel','points',o.points??35,'number','required min="1" max="100"'),select('Rhythmus','repeat',[['daily','Bonus einmal pro Tag'],['weekly','Alle sieben Tage']],o.repeat==='weekly'?'weekly':'daily'),select('Material','material',Object.entries(materialNames),o.material),select('Gebäude','building',s.buildings.map((b,i)=>[i,b.name]),o.building),select('Gilde','guild',guilds,o.guild))+field('Persönliches Ziel (optional)','goal',o.goal,'text','maxlength="120"')+'<small>Die Zeit ist ein Richtwert. Im Wochenplan kannst du die Quest einem Termin zuordnen.</small>',old?'Änderungen speichern':'Dauerquest erstellen'))
    onSubmit(f=>{
     let title=f.title.trim()
     if(!title||list.some(q=>q!==old&&q.title.toLowerCase()===title.toLowerCase()))return toast('Bitte wähle einen eigenen Namen.')
-    let data={...f,id:o.id||'habit-'+Date.now().toString(36),title,repeat:f.repeat==='weekly'?'weekly':true,permanent:true,level:1,building:+f.building,min:+f.min,points:+f.points}
+    let data={...f,id:o.id||'habit-'+crypto.getRandomValues(new Uint32Array(4)).join('-'),title,repeat:f.repeat==='weekly'?'weekly':true,permanent:true,level:1,building:+f.building,min:+f.min,points:+f.points}
     if(old)Object.assign(old,data);else r.routines.unshift(data)
     save();jump('daily',data.id)
    });return
   }
-  if(q){
-   const n=r.counts[q.id]||0,reason=check(s,q),next=milestones.find(m=>m>n)
-   view('Dauerquest',card('<small>'+esc(q.cat)+' · '+(q.min?q.min+' Min.':'Flexibel')+' · '+(q.repeat==='weekly'?'Wöchentlich':'Täglich')+'</small><h2>'+esc(q.title)+'</h2><p>'+esc(q.desc)+'</p>'+(q.goal?'<p>'+esc(q.goal)+'</p>':'')+'<small>'+esc(s.buildings[q.building]?.name)+' · '+esc(q.guild||guilds[0])+'</small>'+detail(q)+'<small>+2 '+materialNames[q.material]+' · +1 Sternenerz · +1 Lichtfaden</small>','accent')+
-    (reason?card('<b>✓ '+esc(reason)+'</b>'):form(field('Erinnerung (optional)','note','','text','maxlength="280"'),'Im echten Leben erledigt'))+
-    card('<h4>'+n+' Abschlüsse</h4>'+bar(n,next||50)+'<small>'+milestones.map(m=>(n>=m?'✓ ':'◇ ')+m).join(' &nbsp; ')+' · je 3 Essenz</small>')+row(nav('Alle Dauerquests','daily'),custom?nav('Bearbeiten','daily',{edit:q.id}):'',nav('Termin planen','week',{mode:'edit',prefill:{title:q.title,cat:q.cat,home:q.building,routine:q.id}}))+rvnav())
-   if(!reason)onSubmit(f=>{if(award({...q,note:f.note.trim()}))jump('daily')})
-   return
-  }
-  view('Dauerquests',row(nav('+ Eigene Dauerquest','daily','new',''),nav('Lebenspfad','reality'))+'<small>Trage ein, was du wirklich erlebt hast. Pausen zählen genauso. Alle Zeitangaben sind Vorschläge.</small>'+list.map(q=>{
-   let n=r.counts[q.id]||0,reason=check(s,q)
-   return card('<h4>'+esc(q.symbol||'✦')+' '+esc(q.title)+'</h4><small>'+esc(q.cat)+' · '+(q.min?q.min+' Min. · ':'')+n+'× bestätigt</small>'+detail(q)+row(nav(reason?'✓ Details':'Eintragen','daily',q.id,reason?'soft':''))+(reason?'<small>'+esc(reason)+'</small>':''))
-  }).join(''));return
+  return activityPage(arg,api,{list,grant,materialNames,milestones,detail,bar,view})
  }
  if(page==='epic'){
   let idx=arg==null?-1:Number(arg),ep=epics[idx]
@@ -240,34 +240,54 @@ export function reality(page,arg,api){
  }
 
  if(page==='vault'){
-  let idx=arg==null?-1:Number(arg),entry=chests[idx]
+  const opening=!!arg?.opening
+  const idx=arg==null?-1:Number(arg?.index??arg)
+  const entry=chests[idx]
+  const received=i=>r.exchanged?.[i]?'15 Essenz':itemName(r.opened[i])
   if(entry){
-   let [threshold,title,hue,choices]=entry,picked=r.opened[idx]
+   const [threshold,title,,choices]=entry,picked=r.opened[idx]
    if(picked){
-    const bonus=picked.startsWith('+')
-    view(title,chestArt(hue,true)+card('<small>DEIN SCHATZ</small><h2>'+esc(itemName(picked))+'</h2><p>'+esc(desc(picked))+'</p>'+(bonus?'':btn(equipment[picked][0]==='pet'?'Mitnehmen':'Anlegen',()=>equip(picked))),'accent')+row(nav('Alle Truhen','vault'),nav('Schmiede','forge'),nav('Ausrüstung','gear')))
+    const bonus=picked.startsWith('+')||r.exchanged?.[idx]
+    const equipButton=bonus?'':btn(equipment[picked][0]==='pet'?'Mitnehmen':'Anlegen',()=>equip(picked))
+    view(title,treasuryView(false,opening)+card('<small>DEIN SCHATZ</small><h2>'+esc(received(idx))+'</h2><p>'+
+      esc(r.exchanged?.[idx]?'Tausch für '+itemName(picked):desc(picked))+'</p>'+equipButton,'accent')+
+      row(nav('Alle Truhen','vault'),nav('Schmiede','forge'),nav('Ausrüstung','gear')))
+    mountTreasury(chests,r,idx,null,opening)
     return
    }
-   view(title,chestArt(hue,false)+'<p>Wähle genau einen Schatz. Deine Punkte bleiben dir. Hast du einen Gegenstand bereits, bekommst du stattdessen 15 Essenz.</p>'+choices.map(id=>card('<h4>'+itemName(id)+'</h4><small>'+desc(id)+'</small>'+(r.treasure>=threshold?btn(earned(id)?'15 Essenz wählen und öffnen':'Wählen und öffnen',()=>{
-    if(r.opened[idx]||r.treasure<threshold)return
-    if(id.startsWith('+'))r.materials[id.slice(1)]+=3
-    else if(earned(id))r.essence+=15
-    else own(id)
-    r.opened[idx]=id;save();jump('vault',idx)
-   }):'<small>Noch '+(threshold-r.treasure)+' Schatzpunkte</small>'))).join('')+nav('Alle Truhen','vault'));return
+   view(title,treasuryView(false)+'<p>Wähle genau einen Schatz. Deine Punkte bleiben dir. Bereits besessene Gegenstände kannst du gegen 15 Essenz eintauschen.</p>'+choices.map(id=>{
+    const choose=btn(earned(id)?'15 Essenz wählen und öffnen':'Wählen und öffnen',()=>{
+      if(!claim(r,idx,entry,id))return
+      save();api.sound?.('reward');jump('vault',{index:idx,opening:true})
+    })
+    return card('<h4>'+itemName(id)+'</h4><small>'+desc(id)+'</small>'+(r.treasure>=threshold?choose:'<small>Noch '+(threshold-r.treasure)+' Schatzpunkte</small>'))
+   }).join('')+nav('Alle Truhen','vault'))
+   mountTreasury(chests,r,idx)
+   return
   }
   let first=chests.findIndex(([n],k)=>n<=r.treasure&&!r.opened[k])
-  view('Schatzkammer',badges()+'<small>Einmalige Wahl pro Truhe. Die Schwellen sind dauerhaft und kosten keine Punkte. Jede reale Aktivität bringt mindestens zehn Schatzpunkte.</small>'+chests.map(([threshold,title,hue,choices],i)=>{
-    let ready=r.treasure>=threshold,opened=r.opened[i]
-    return card((i===first?chestArt(hue,false):'')+'<h4>'+(opened?'✓ ':ready?'✦ ':'◇ ')+title+'</h4>'+bar(r.treasure,threshold)+'<small>'+(opened?'Erhalten · '+esc(itemName(opened)):threshold+' Schatzpunkte · '+choices.map(itemName).join(' / '))+'</small>'+nav(opened?'Dein Schatz':ready?'Belohnung wählen':'Vorschau','vault',i,ready&&!opened?'':'soft'),ready&&!opened?'accent':'')
-  }).join('')+rvnav());return
+  if(first<0)first=Math.max(0,chests.findIndex((_,k)=>!r.opened[k]))
+  view('Schatzkammer',treasuryView(true)+badges()+'<small>Wische durch die Halle oder nutze die Pfeile. Jede Truhe bleibt verfügbar. Du bekommst eine feste Belohnung deiner Wahl.</small>'+chests.map(([threshold,title,,choices],i)=>{
+    const ready=r.treasure>=threshold,opened=r.opened[i]
+    return card('<h4>'+(opened?'✓ ':ready?'✦ ':'◇ ')+title+'</h4>'+bar(r.treasure,threshold)+'<small>'+(opened?'Erhalten · '+esc(received(i)):threshold+' Schatzpunkte · '+choices.map(itemName).join(' / '))+'</small>'+nav(opened?'Dein Schatz':ready?'Belohnung wählen':'Vorschau','vault',i,ready&&!opened?'':'soft'),ready&&!opened?'accent':'')
+  }).join('')+rvnav())
+  mountTreasury(chests,r,first,i=>go('vault',i))
+  return
  }
  if(page==='gear'){
-  let tab=['weapon','armor','charm','class'].includes(arg)?arg:'weapon'
-  let tabs=row(...[['weapon','Waffen'],['armor','Rüstungen'],['charm','Amulette'],['class','Klasse']].map(([id,name])=>nav(name,'gear',id,id===tab?'':'soft')))
-  const summary=card('<small>STUFE '+api.level()+' · '+esc(r.class)+'</small><h4>'+itemName(r.weapon)+' · '+itemName(r.armor)+'</h4><small>'+bonuses({power:r.power,magicBonus:r.magicBonus,vitality:r.vitality,armorBonus:r.armorBonus,speed:r.speed})+'</small>','accent')
+  let tab=['weapon','armor','charm','class','rune','sets'].includes(arg)?arg:'weapon'
+  let tabs=row(...[['weapon','Waffen'],['armor','Rüstungen'],['charm','Amulette'],['rune','Runen'],['sets','Sets'],['class','Klasse']].map(([id,name])=>nav(name,'gear',id,id===tab?'':'soft')))
+  const summary=card('<small>STUFE '+api.level()+' · '+esc(r.class)+'</small><h4>'+itemName(r.weapon)+' · '+itemName(r.armor)+(r.rune?' · '+itemName(r.rune):'')+'</h4><small>'+bonuses({power:r.power,magicBonus:r.magicBonus,vitality:r.vitality,armorBonus:r.armorBonus,speed:r.speed})+'</small><p>'+signatures[r.class].slice(0,2).join(' · ')+'</p>'+activeSets(r).map(([name,,effect])=>'<b>'+name+' · '+bonuses(effect)+'</b>').join('<br>'),'accent')
   view('Ausrüstung',summary+tabs+
-    (tab==='class'?'<p>Du kannst deinen Spielstil jederzeit kostenlos wechseln. Deine Talente und Gegenstände bleiben erhalten.</p>'+Object.entries(classes).map(([id,[text,val]])=>card('<h4>'+id+'</h4><p>'+text+'</p><small>'+bonuses(val)+'</small>'+(r.class===id?'✓ Aktiv':btn('Klasse wählen',()=>{r.class=id;update('gear','class');toast(id+' gewählt')})),r.class===id?'accent':'')).join(''):
+    (tab==='sets'?sets.map(([name,ids,effect])=>{
+      const active=ids.every(id=>r[equipment[id][0]]===id)
+      return card('<h4>'+name+'</h4><small>'+bonuses(effect)+'</small><p>'+ids.map(id=>(earned(id)?'✓ ':'◇ ')+itemName(id)).join(' + ')+'</p>'+
+        (active?'Aktiv':ids.every(earned)?btn('Set anlegen',()=>{
+          for(const id of ids)r[equipment[id][0]]=id
+          stats(s);refresh();api.close();toast(name+' angelegt')
+        }):ids.map(id=>!earned(id)?'<small>'+esc(equipment[id][3])+'</small>':'').join('')),active?'accent':'')
+    }).join(''):
+    tab==='class'?'<p>Du kannst deinen Spielstil jederzeit kostenlos wechseln. Deine Talente und Gegenstände bleiben erhalten.</p>'+Object.entries(classes).map(([id,[text,val]])=>card('<h4>'+id+'</h4><b>'+signatures[id][0]+'</b><p>'+signatures[id][1]+'</p><p>'+text+'</p><small>'+bonuses(val)+'</small>'+(r.class===id?'✓ Aktiv':btn('Klasse wählen',()=>{r.class=id;update('gear','class');toast(id+' gewählt')})),r.class===id?'accent':'')).join(''):
     Object.keys(equipment).filter(k=>equipment[k][0]===tab).sort((a,b)=>Number(earned(b))-Number(earned(a))).map(k=>item(k)).join(''))+row(nav('Talente','skills'),nav('Begleiter','pet'),nav('Schmiede','forge'),nav('Truhen','vault')));return
  }
  if(page==='pet'){
@@ -277,28 +297,34 @@ export function reality(page,arg,api){
   return
  }
  if(page==='forge'){
-  const discount=(r.skills.includes('craft')?2:0)+(r.class==='Artificer'?2:0)
-  const m=r.materials,can=(cost,need)=>r.essence>=cost&&Object.entries(need).every(([k,n])=>m[k]>=n)
+  const m=r.materials
   view('Runenschmiede',badges()+
    card('<h4>Dein Material</h4><p>'+resources(m)+'</p><small>Jedes Erlebnis liefert Sternenerz und Lichtfaden. Wissen bringt Kristalle, Natur und Erholung bringen Mondkraut.</small>')+
-   row(nav('Ausrüstung','gear'),nav('Begleiter','pet'),nav('Truhen','vault'))+Object.entries(recipes).map(([id,[price,need]])=>{
-    const cost=price-discount
-    return card('<h4>'+itemName(id)+'</h4><small>'+desc(id)+'</small>'+(earned(id)?(r[equipment[id][0]]===id?'✓ Ausgerüstet':btn('Anlegen',()=>equip(id),'soft')):'<p>'+cost+' Essenz · '+resources(need)+'</p>'+(can(cost,need)?btn('Herstellen',()=>{
-     if(earned(id)||!can(cost,need))return
-     r.essence-=cost;for(let [k,n] of Object.entries(need))m[k]-=n
-     own(id);save();jump('forge');toast(itemName(id)+' hergestellt')
-    }):'<small>Es fehlen '+[cost>r.essence?(cost-r.essence)+' Essenz':'',...Object.entries(need).filter(([k,n])=>n>m[k]).map(([k,n])=>(n-m[k])+' × '+materialNames[k])].filter(Boolean).join(' · ')+'</small>')))
+   row(nav('Ausrüstung','gear'),nav('Sets','gear','sets'),nav('Begleiter','pet'),nav('Truhen','vault'))+Object.keys(blueprints).map(id=>{
+    const plan=quote(r,id)
+    const head='<h4>'+itemName(id)+'</h4><p>'+equipment[id][2]+'</p><small>'+desc(id)+'</small>'
+    if(!plan)return card(head+(r[equipment[id][0]]===id?'✓ Ausgerüstet':btn('Anlegen',()=>equip(id),'soft')))
+    const price='<p>'+plan.cost+' Essenz · '+resources(plan.materials)+'</p>'
+    const shortfall=[plan.cost>r.essence?(plan.cost-r.essence)+' Essenz':'',resources(Object.fromEntries(plan.missing))].filter(Boolean).join(' · ')
+    return card(head+price+(plan.ready?btn('Herstellen',()=>{
+     if(!craft(r,id))return
+     save();jump('forge');toast(itemName(id)+' hergestellt')
+    }):'<small>Es fehlen '+shortfall+'</small>'))
    }).join('')+card('<h4>Materialtausch</h4><p>Je ein Material für 10 Gold. Damit kannst du jedes Rezept über frei gewählte Abenteuer erreichen.</p>'+gr(...Object.entries(materialNames).map(([k,n])=>btn(n,()=>{if(s.coins<10)return toast('Du brauchst 10 Gold.');s.coins-=10;m[k]++;save();jump('forge');toast('+1 '+n)},'soft')))));return
  }
  if(page==='skills'){
   view('Talentpfade',card('<h2>'+r.points+' Talentpunkte</h2><p>Je zwei echte Erlebnisse oder eine große Challenge bringen einen Punkt, bis alle Talente erreichbar sind.</p>'+bar(r.skills.length,skillList.length)+row(nav('Zur Klasse','gear','class'),nav('Lebensbereiche','book','skills')),'accent')+
-    skillList.map(([id,title,branch,text,dep])=>{
+    '<div class="talentTree">'+skillList.map(([id,title,branch,text,dep])=>{
      const has=r.skills.includes(id),ready=!dep||r.skills.includes(dep)
-     return card('<small>'+branch+' · '+(has?'Aktiv':'1 Punkt')+'</small><h4>'+(has?'✓ ':'')+title+'</h4><p>'+text+'</p>'+(has?'':!ready?'<small>Zuerst '+skillList.find(a=>a[0]===dep)[1]+' lernen</small>':r.points?btn('Freischalten',()=>{
+     if(id==='mastery'){
+      title=signatures[r.class][0]+' · Meisterschaft'
+      text=mastery[r.class]+' Das Talent wechselt mit deiner Klasse.'
+     }
+     return '<div class="talentNode">'+(dep?'<small>↳ '+skillList.find(a=>a[0]===dep)[1]+'</small>':'')+card('<small>'+branch+' · '+(has?'Aktiv':'1 Punkt')+'</small><h4>'+(has?'✓ ':'')+title+'</h4><p>'+text+'</p>'+(has?'':!ready?'<small>Zuerst '+skillList.find(a=>a[0]===dep)[1]+' lernen</small>':r.points?btn('Freischalten',()=>{
       if(r.points<1||r.skills.includes(id))return
       r.skills.push(id);r.points--;update()
-     }):'<small>Kein freier Punkt</small>'),has?'accent':'')
-    }).join('')+(r.skills.length?btn('Alle Punkte zurückholen',()=>{r.points+=r.skills.length;r.skills=[];update()},'soft full'):''))
+     }):'<small>Kein freier Punkt</small>'),has?'accent':'')+'</div>'
+    }).join('')+'</div>'+(r.skills.length?btn('Alle Punkte zurückholen',()=>{r.points+=r.skills.length;r.skills=[];update()},'soft full'):''))
   return
  }
 }

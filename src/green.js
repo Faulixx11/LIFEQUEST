@@ -56,8 +56,8 @@ export function green({scene,block,low=false,s={}}){
  const snow=season==='Winter'||weather==='Schnee',autumn=season==='Herbst',rain=weather==='Regen'
  const night=time==='Nacht',evening=time==='Abend',fog=night?'#354e79':evening?'#efb49c':rain?'#a1bbbf':'#b8e4ed'
  scene.fog=new T.FogExp2(fog,night?.019:rain?.018:.0124);scene.background=color(fog)
- const sun=new T.DirectionalLight(night?'#aacbff':evening?'#ffaf6a':'#ffe6b4',night?.67:rain?1.1:2.48)
- const hemi=new T.HemisphereLight(night?'#7d9de5':evening?'#ffeded':'#ebf6ff',night?'#697999':'#a9b88c',night?.75:1.55)
+ const sun=new T.DirectionalLight(night?'#aacbff':evening?'#ffaf6a':'#fff0cc',night?.67:rain?1.1:2.48)
+ const hemi=new T.HemisphereLight(night?'#7d9de5':evening?'#ffeded':'#e5f4ff',night?'#697999':'#99b1a2',night?.75:1.55)
  const sunvector=vec(-.62,evening?.45:.94,.28).normalize()
  sun.position.copy(sunvector).multiplyScalar(74);sun.target.position.set(0,0,-6)
  sun.castShadow=!low
@@ -88,7 +88,7 @@ export function green({scene,block,low=false,s={}}){
  const stone=['#787d7a','#959589','#aaa796','#747c76','#8c8778'],sand=['#dac89d','#bea881','#ead4a6','#bba887'],trunk='#634131',timber='#815136',dark='#4c3840',brass='#dfae55',aqua='#3cdccc'
  const ground=new T.PlaneGeometry(136,136,low?165:305,low?165:305).rotateX(-PI/2)
  const p=ground.attributes.position,colors=[]
- const grassDark=color(snow?'#b0c7d7':autumn?'#94743e':'#547e40'),grassLight=color(snow?'#f0fcff':autumn?'#e4be54':'#bbcd58'),earth=color('#c3a979'),bank=color('#8f9576')
+ const grassDark=color(snow?'#b0c7d7':autumn?'#94743e':'#3e7956'),grassLight=color(snow?'#f0fcff':autumn?'#e4be54':'#abd363'),earth=color('#c8aa82'),bank=color('#8f9576')
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),h=land(x,z),dist=waterDist(x,z),n=noise(x*.21,z*.21),r=rand()
   p.setY(i,h)
@@ -98,12 +98,30 @@ export function green({scene,block,low=false,s={}}){
   colors.push(c.r,c.g,c.b)
  }
  ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals()
+ // Bake soft occlusion into just the ground vertices covered by each footprint.
+ // This keeps trees and houses rooted even on devices without shadow maps.
+ function shadeGround(x,z,rx,rz,amount){
+  const steps=ground.parameters.widthSegments,scale=steps/136
+  const firstX=max(0,floor((x+68-rx)*scale)),lastX=min(steps,floor((x+68+rx)*scale))
+  const firstZ=max(0,floor((z+68-rz)*scale)),lastZ=min(steps,floor((z+68+rz)*scale))
+  const tint=ground.attributes.color
+  for(let row=firstZ;row<=lastZ;row++){
+   for(let col=firstX;col<=lastX;col++){
+    const i=row*(steps+1)+col
+    const d=((p.getX(i)-x)/rx)**2+((p.getZ(i)-z)/rz)**2
+    if(d>=1)continue
+    const occlusion=amount*(1-d)**2
+    tint.setXYZ(i,tint.getX(i)*(1-occlusion),tint.getY(i)*(1-.9*occlusion),tint.getZ(i)*(1-.65*occlusion))
+   }
+  }
+ }
  const soil=new T.MeshLambertMaterial({vertexColors:true})
  soil.onBeforeCompile=sh=>{
   sh.vertexShader='varying vec3 terrain;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nterrain=position;')
   sh.fragmentShader='varying vec3 terrain;\n'+glNoise+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float tex=noise2(terrain.xz*4.6)*.17+noise2(terrain.xz*25.)*.15;
-   diffuseColor.rgb*=.84+tex;
+   float cloud=noise2(terrain.xz*.067);
+   diffuseColor.rgb*=mix(vec3(.69,.78,.88),vec3(1.055),smoothstep(.19,.62,cloud))*(.84+tex);
   `)
  }
  const terrain=new T.Mesh(ground,soil);terrain.receiveShadow=true;scene.add(terrain)
@@ -252,6 +270,7 @@ export function green({scene,block,low=false,s={}}){
  }
  function inn(x,z,w,d,roof){
   let y=land(x,z)-.1,h=3.45,g=w*.49
+  shadeGround(x,z,w*.98,d*1.1,.81)
   block(x,z,w*.5,d*.5);reserved.push([x,z,.56*hypot(w,d)])
   box('#79695f',x,y-.39,z,w+.14,1.64,d+.17)
   box('#ecd6ae',x,y+h*.5+.2,z,w,h,d)
@@ -414,6 +433,7 @@ export function green({scene,block,low=false,s={}}){
  }
  function tree(x,z,size,pine=false,blooms=false){
   const y=land(x,z),pal=snow?cold:blooms?bloom:autumn?gold:pick(oakPalettes),detail=!low&&x*x+z*z<32**2
+  shadeGround(x,z,size*2.9,size*2.6,.68)
   const h=size*(pine?6.6:4.7),v=vec(x,y-.26,z),tip=vec(x+.19*size,y+h*.88,z-.09*size)
   if(inside(x,z))block(x,z,.29*size,.29*size)
   reserved.push([x,z,size*.78])
@@ -464,7 +484,7 @@ export function green({scene,block,low=false,s={}}){
  }
  for(let [key,data] of Object.entries({position:positions,normal:normals,color:tints}))blades.setAttribute(key,new T.Float32BufferAttribute(data,3))
  define('grass',blades,wind(new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),.109,true),false)
- const bladePalette=snow?['#c4d6e0','#accccd','#d8e6e9']:autumn?['#c8a342','#b88e44','#bdb141']:['#7fa839','#91b740','#86b541','#669643','#85bd42','#b4c945']
+ const bladePalette=snow?['#c4d6e0','#accccd','#d8e6e9']:autumn?['#c8a342','#b88e44','#bdb141']:['#77b44d','#88cb58','#69b65c','#4f9b57','#83c051','#b0d56f']
  for(let j=0;j<(low?13800:34000);j++){
   const x=j%2?range(-45,45):range(-18,18),z=j%2?range(-45,45):range(-33,23)
   const d=pathDist(x,z),water=waterDist(x,z)
@@ -500,12 +520,138 @@ export function green({scene,block,low=false,s={}}){
   put('gem','#40e7cf',x,y+r*1.09,z,.11*r,.28*r,.11*r)
   for(let j=0;j<6;j++)put('rock',pick(stone),x+range(-1.6,1.6)*r,y-range(.8,2.22)*r,z+rand(),r*.135,r*.19,r*.16,.37,j)
  }
+ // The village celebrates the restored gate. Tassels and cloth move on a shared breeze.
+ function festivalLine(ax,ay,az,bx,by,bz,count,droop){
+  const at=t=>vec(ax+(bx-ax)*t,ay+(by-ay)*t-4*t*(1-t)*droop,az+(bz-az)*t)
+  let prev=at(0)
+  for(let j=1;j<=count;j++){
+   const next=at(j/count),mid=at((j-.5)/count)
+   beam('#614135',prev,next,.023)
+   const tint=['#c4554a','#f6cd6f','#027776','#76b9ac','#fdf0be'][j%5]
+   const width=prev.distanceTo(next)*.81
+   const angle=Math.atan2(az-bz,bx-ax)
+   const h=j%2?.32:.44
+   put('silk',tint,mid.x,mid.y-h*.5,mid.z,width,h,1,0,angle)
+   if(j%3===0){
+    put('gem','#fff1ad',next.x,next.y-.14,next.z,.054,.145,.054)
+    if(!low)glow(next.x,next.y-.1,next.z,'#ffb551',.86,.34)
+   }
+   prev=next
+  }
+ }
+ const pennant=new T.BufferGeometry()
+ pennant.setAttribute('position',new T.Float32BufferAttribute([-.5,.5,0,.5,.5,0,0,-.5,.1],3))
+ pennant.computeVertexNormals()
+ const silk=new T.MeshLambertMaterial({side:T.DoubleSide})
+ silk.onBeforeCompile=shader=>{
+  shader.uniforms.windTime=tick
+  shader.vertexShader='uniform float windTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    float swing=sin(instanceMatrix[3].x*1.9+windTime*2.4);
+    transformed.z+=(.5-position.y)*swing*.13;
+    transformed.y+=(.5-position.y)*swing*swing*.087;
+  `)
+ }
+ define('silk',pennant,silk,false)
+ festivalLine(-11,land(-11,1.8)+4.09,4.2,-3.54,land(-3.54,8.6)+3.6,8.6,16,.91)
+ festivalLine(4.35,land(4.35,6.18)+3.57,6.18,8.7,land(8.7,6.2)+4.42,8.67,10,.63)
+ festivalLine(-3.72,land(-3.72,-10)+3.8,-10,3.75,land(3.75,-10)+3.8,-10,19,.58)
+ // Flowering verges and low lanterns frame the first steps without changing collision paths.
+ for(const side of [-1,1]){
+  for(let i=0;i<6;i++){
+   const z=2+i*2.1,x=road(z)+side*(2.65+.27*sin(i*2)),y=land(x,z)
+   shadeGround(x,z,1.2,1.1,.52)
+   for(let n=0;n<12;n++){
+    const xx=x+range(-.55,.55),zz=z+range(-.49,.49),yy=land(xx,zz)
+    const h=range(.22,.47)
+    put('pebble',snow?'#ebeef9':'#3c844d',xx,yy+.063,zz,.128,.16,.09,.2,n,.7)
+    box('#518047',xx,yy+h/2,zz,.017,h,.017)
+    put('flower',pick(['#fff9e9','#ffab89','#e99085','#ffe95b']),xx,yy+h,zz,.135,.18,.135,.58,n)
+    put('gem','#ffca60',xx,yy+h+.023,zz,.044,.042,.044)
+   }
+   if(i%2===0)continue
+   cyl(dark,x,y+.31,z,.053,.71)
+   cyl(brass,x,y+.636,z,.147,.05)
+   put('shine','#ffe6a5',x,y+.788,z,.19,.28,.19)
+   put('spire','#286262',x,y+.98,z,.214,.18,.214)
+   glow(x,y+.8,z,'#ffc860',1.25,night?.85:.35)
+  }
+ }
+ // The broken solar dial is visible from the southern road, directly above the gate.
+ const dialY=gy+9.34,dialZ=gz-3
+ for(let i=0;i<64;i++){
+  const a=i*TAU/64
+  if(i%16===0||(!s.boss&&i%13===3))continue
+  const x=cos(a),y=sin(a)
+  box(i%2?'#58778a':'#536379',x*4.48,dialY+y*4.48,dialZ,.34,.401,.48,0,0,a)
+  put('shine',s.boss?'#ffd780':'#80eddc',x*4.46,dialY+y*4.46,dialZ+.259,.045,.399,.025,0,0,a)
+  if(i%4===0)put('gem','#ffdd8a',x*4.97,dialY+y*4.97,dialZ,.144,.45,.144,0,0,a-PI/2)
+ }
+ for(const side of [-1,1]){
+  const x=side*4.48
+  cyl(brass,x,dialY-2.95,dialZ,.029,5.9)
+  put('gem','#ffe0a6',x,dialY,dialZ,.26,.56,.26)
+  put('gem',aqua,x,dialY-5.8,dialZ,.16,.51,.16)
+ }
+ // A spring pours out of the hanging eastern rocks into the head of the stream.
+ const springX=39,springZ=river(springX)
+ for(let j=0;j<9;j++){
+  const x=springX+2+rand(),z=springZ+(j-4)*1.13
+  const h=10+rand()*2.2
+  put('rock',pick(stone),x,2.4,z,2.4,h*.77,2.37,0,j,.07)
+  put('rock',snow?'#e6f4ff':'#83ac56',x,h*.7+2.56,z,2.37,.97,2.34)
+ }
+ block(springX+2.5,springZ,2.7,6.65)
+ const fallGeometry=new T.PlaneGeometry(3.8,11,12,16)
+ const fallPos=fallGeometry.attributes.position
+ for(let i=0;i<fallPos.count;i++){
+  const t=fallGeometry.attributes.uv.getY(i)
+  fallPos.setZ(i,1.1*sqrt(1-t)+.11*sin(i%13))
+ }
+ fallGeometry.computeVertexNormals()
+ const fall=new T.Mesh(fallGeometry,new T.ShaderMaterial({
+  uniforms:{time:tick,brightness:{value:night?.31:evening?.8:1}},
+  side:T.DoubleSide,
+  vertexShader:`varying vec2 v;void main(){v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float time,brightness; varying vec2 v;
+  ${glNoise}
+  void main(){
+   float n=noise2(vec2(v.x*25.,v.y*4.+time*4.))+.4*noise2(vec2(v.x*62.,v.y*9.+time*9.));
+   float spray=1.-smoothstep(.01,.17,v.y-.065*n);
+   vec3 tint=mix(vec3(.02,.39,.45),vec3(.8,.99,1.),clamp(spray+.6*n,0.,1.));
+   gl_FragColor=vec4(tint*brightness,1.);
+   #include <colorspace_fragment>
+  }`
+ }))
+ fall.position.set(springX,5,springZ);fall.rotation.y=-PI/2
+ scene.add(fall)
+ for(let j=0;j<27;j++)put('round','#bcebe8',springX-range(1,1.68),-.26,springZ+range(-1.95,1.95),.39,range(.18,.51),.44)
  finish()
  const dust=new T.BufferGeometry(),specks=[]
  for(let i=0;i<(low?320:1000);i++)specks.push(range(-34,34),range(.18,8),range(-34,30))
  dust.setAttribute('position',new T.Float32BufferAttribute(specks,3))
  const pollen=new T.Points(dust,new T.PointsMaterial({color:night?'#8bffec':'#fff79a',map:aura,size:.22,transparent:true,opacity:.93,depthWrite:false,blending:T.AdditiveBlending}))
  scene.add(pollen)
+ if(!snow&&!rain){
+  // Falling petals from the orchard. A single shared buffer is reused each frame.
+  const count=low?42:112,petals=new T.BufferGeometry()
+  const points=new T.Float32BufferAttribute(new Float32Array(count*3),3)
+  points.setUsage(T.DynamicDrawUsage)
+  petals.setAttribute('position',points)
+  const drift=new T.Points(petals,new T.PointsMaterial({
+   color:autumn?'#ffab49':'#ffb8bb',size:.062,transparent:true,opacity:.8,depthWrite:false
+  }))
+  petals.boundingSphere=new T.Sphere(vec(-3,3,7),11)
+  scene.add(drift)
+  animated.push(t=>{
+   for(let i=0;i<count;i++){
+    const progress=(i*.618034+t*(.07+.039*hash(i,8)))%1
+    const x=-8.37+3*sin(i*7)+progress*10+sin(11*progress+i)
+    const z=5.25+3*cos(i*3)+progress*4+cos(6*progress+i)
+    points.setXYZ(i,x,5.6*(1-progress)+.16*sin(t*2+i),z)
+   }
+   points.needsUpdate=true
+  })
+ }
  if(rain||weather==='Schnee'){
   const snowing=!rain,pts=[],g=new T.BufferGeometry()
   for(let j=0;j<(low?2600:7400);j++)pts.push(range(-45,45),rand()*21,range(-45,45))

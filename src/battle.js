@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {signatures} from './forge.js'
+import {progress} from './archive.js'
 
 // The groups in these models are rigid animation bones. Combine their coloured
 // surfaces once per bone so the antlers and individual leaves cost two draws.
@@ -57,9 +59,9 @@ function sculpt(bone,make){
   return bone
 }
 
-function creature(parent,type){
+function creature(parent,type,aspect){
   const root=group(parent),torso=group(root),head=group(torso)
-  const sides=[-1,1],wings=[],arms=[],stones=[]
+  const sides=[-1,1],wings=[],arms=[],stones=[],pendants=[]
   const gold=0xefbc61,pale=0xffedb6,ink=0x112036,aqua=0x6affed,fern=0x1e7661,teal=0x12474c
   const kind=species[type],boss=type==='boss'
   if(type==='wisp'){
@@ -123,6 +125,112 @@ function creature(parent,type){
       }))
       stones.push(sculpt(group(root,k*.32,.23,0),p=>p('rock',rock,0,0,0,.306,.256,.406)))
     }
+  }else if(aspect==='coast'){
+    // Nerida, a manta carrying the last lighthouse of the drowned city.
+    sculpt(torso,(p,t)=>{
+      p('clay',0x1b639a,0,0,0,1.3,.73,1.91)
+      p('clay',0xa3ede7,0,-.22,.21,1.26,.53,1.73)
+      p('ring',gold,0,.2,1.85,.52)
+      p('clay',aqua,0,.2,1.85,.36,.36,.22,0,true)
+      // The beacon sits in a copper lantern room above a banded stone tower.
+      p('bark',ink,0,.78,-.29,.83,.57,.83)
+      p('bark',0xd1f4ef,0,1.31,-.29,.55,1.02,.55)
+      p('bark',0xd55658,0,1.34,-.29,.49,.28,.49)
+      p('bark',gold,0,1.82,-.29,.61,.16,.61)
+      p('bark',pale,0,2.14,-.29,.335,.55,.335,0,true)
+      for(let j=0;j<6;j++){
+        const x=.38*cos(j*PI/3),z=.38*sin(j*PI/3)-.29
+        t([x,1.84,z],[x,2.44,z],.05,ink)
+      }
+      p('bark',0xca5154,0,2.55,-.29,.62,.34,.62)
+      p('gem',gold,0,2.8,-.29,.36,.43,.36)
+      p('clay',pale,0,3.21,-.29,.104,.104,.104,0,true)
+      for(const k of sides){
+        p('clay',ink,k*.79,.28,1.29,.21,.23,.22)
+        p('clay',pale,k*.82,.33,1.46,.079,.095,.075,0,true)
+        t([k*.7,.04,1.3],[k*1.14,.36,2.1],.21,0x1b639a)
+        t([k*1.14,.36,2.1],[k*1.33,.81,2.18],.127,gold)
+        p('gem',aqua,k*1.36,.91,2.19,.078,.166,.078,-k*.32,true)
+        for(let i=0;i<4;i++){
+          p('gem',teal,k*(.42+.135*i),-.39,1.4-i*.154,.05,.16,.08,-k*.28)
+          p('gem',0x66ccdf,k*(.53+.12*i),.6+i*.11,-.54-i*.13,.18,.65,.16,-k*(.22+i*.17))
+        }
+      }
+      for(let j=0;j<7;j++)p('gem',j%2?aqua:teal,0,.31*sin(j*.59),-1.6-j*.45,.26-j*.027,.25-j*.027,.51,0,j%2!==0)
+    })
+    for(const k of sides)wings.push(sculpt(group(torso,k*.84,0,0),(p,t)=>{
+      let last=[0,.05,1.32]
+      for(let j=0;j<=11;j++){
+        const u=j/11,x=k*(.1+3.46*u),y=.32*sin(PI*u)+.5*u**4,z=-1.52*u*u
+        const depth=1.44-1.29*u,thickness=.32-.23*u
+        p('clay',j<4?0x184778:j<8?0x236ca3:0x279cba,x,y,z,.54,thickness,depth)
+        const edge=[x,y,z+depth*.89]
+        t(last,edge,.095-.047*u,j%3?gold:pale)
+        last=edge
+        p('gem',aqua,x,y+thickness,z,.11,.08,depth*.29,0,true)
+        p('clay',pale,x,y+thickness*.8,z+depth*.49,.052,.044,.052,0,true)
+      }
+      p('gem',gold,k*3.77,.68,-1.69,.13,.59,.22,-k*.82)
+    }))
+    stones.push(sculpt(group(torso,0,2.15,-.61),p=>{
+      p('ring',gold,0,0,0,1.11)
+      for(let i=0;i<8;i++){
+        const a=i*PI/4
+        p('gem',i%2?pale:aqua,1.11*cos(a),1.11*sin(a),0,.085,i%2?.13:.28,.09,a-PI/2,true)
+      }
+    }))
+  }else if(aspect==='peak'){
+    // Auron, the stormbird. Each wing sweeps independently of the crown.
+    const plum=0x8c2653,flame=0xff8430
+    sculpt(torso,p=>{
+      p('clay',plum,0,0,0,.97,1.35,.86)
+      p('gem',gold,0,-.18,.54,.91,1.24,.52)
+      p('gem',pale,0,-.14,.93,.41,.76,.27,0,true)
+      for(let i=-3;i<=3;i++){
+        const q=new T.Quaternion().setFromEuler(new T.Euler(.98,0,i*.32))
+        p('gem',i%2?0xe25435:plum,i*.42,-1,-1.24,.39,1.82,.22,q)
+        p('gem',i%2?gold:flame,i*.58,-1.24,-1.64,.165,1.13,.14,q,true)
+      }
+      for(const k of sides)for(let i=0;i<4;i++)
+        p('gem',i%2?0xffbe55:0xd54d38,k*(.47+i*.08),-.55+i*.28,.63,.24,.52,.19,-k*.59)
+    })
+    head.position.set(0,1.18,.48)
+    sculpt(head,p=>{
+      p('clay',plum,0,0,0,.8,.83,.76)
+      p('gem',gold,0,-.18,.78,.28,.34,.58)
+      p('gem',0xd25b2c,0,-.36,1.15,.146,.245,.21)
+      p('gem',gold,0,.73,.11,.29,1.14,.29)
+      p('gem',pale,0,.48,.67,.12,.32,.11,0,true)
+      for(const k of sides){
+        p('gem',ink,k*.39,.08,.56,.47,.248,.17,k*.39)
+        p('gem',pale,k*.38,.09,.63,.36,.12,.14,k*.39,true)
+        p('gem',plum,k*.345,.073,.762,.043,.082,.038)
+        p('gem',gold,k*.52,.31,.59,.108,.54,.12,-k*1.12)
+        p('gem',flame,k*.46,.68,0,.28,.89,.26,-k*.5,true)
+      }
+    })
+    for(const k of sides)wings.push(sculpt(group(torso,k*.74,.63,0),(p,t)=>{
+      // Overlapping primary feathers fan out from the wing joint.
+      p('clay',plum,k*.99,.28,0,1.48,.57,.42,k*.28)
+      t([0,.31,.32],[k*1.91,.96,.29],.152,gold)
+      for(let i=0;i<10;i++){
+        const a=.31+i*.191,len=1.04+i*.059
+        const x=k*(.21+i*.181+len*.71*sin(a)),y=.08*i-len*.71*cos(a),z=-.34+i*.046
+        p('gem',i%2?0xc33444:plum,x,y,z,.436,len,.22,k*a)
+        p('gem',flame,x+k*.25*sin(a),y-.25*cos(a),z+.12,.28,len-.17,.13,k*a,true)
+        p('gem',pale,x+k*.47*sin(a),y-.47*cos(a),z+.22,.068,len-.42,.06,k*a,true)
+        p('gem',i%2?gold:0xff9a32,k*(.19+i*.211),.068*i,.39,.235,.63,.148,k*(a*.69))
+      }
+      p('ring',gold,k*1.86,.68,.52,.316)
+      p('gem',pale,k*1.86,.68,.52,.164,.3,.11,0,true)
+    }))
+    stones.push(sculpt(group(torso,0,1,-1.08),p=>{
+      p('ring',gold,0,0,0,1.91)
+      for(let i=0;i<16;i++){
+        const a=i*PI/8
+        p('gem',pale,2*cos(a),2*sin(a),0,.072,.35,.08,a-PI/2,true)
+      }
+    }))
   }else{
     // Elyr is an old forest spirit bound into walking, root-shaped armour.
     const ivory=0xe6d9b1,wood=0x624536
@@ -133,6 +241,11 @@ function creature(parent,type){
       p('gem',aqua,0,.09,.664,.381,.531,.27,0,true)
       p('gem',0xe0ffff,0,.09,.859,.16,.28,.1,0,true)
       for(const k of sides){
+        for(let i=0;i<6;i++){
+          const x=k*(.23+.18*i),angle=k*(.23+i*.11)
+          p('clay',i%2?0x156557:teal,x,-.43+i*.11,-.59,.38,1.58,.22,angle)
+          p('gem',i%2?0x9acf67:fern,x,-.43+i*.11,-.78,.23,1.45,.09,angle)
+        }
         for(let i=0;i<5;i++){
           let x=k*(.31+.146*i)
           p('gem',i%2?fern:teal,x,-.78+.075*i,.14,.238,.816,.379,k*.23)
@@ -170,6 +283,13 @@ function creature(parent,type){
       }
     })
     for(const k of sides){
+      pendants.push(sculpt(group(head,k*1.96,.955,-.03),(p,t)=>{
+        t([0,0,0],[0,-.55,0],.024,gold)
+        p('bark',gold,0,-.52,0,.165,.14,.165)
+        p('gem',aqua,0,-.74,0,.155,.258,.155,0,true)
+        p('ring',gold,0,-.73,0,.21,.29,.21)
+        p('gem',gold,0,-1.06,0,.055,.15,.055)
+      }))
       arms.push(sculpt(group(torso,k*1.218,.443,0),(p,t)=>{
         p('rock',wood,0,0,0,.577,.555,.585)
         for(let j=0;j<4;j++)p('gem',j%2?fern:teal,k*(.229+j*.118),.307+j*.112,-.181,.27,.681,.314,-k*(.406+j*.215))
@@ -205,8 +325,15 @@ function creature(parent,type){
       head.rotation.y=.076*sin(t*1.45)
       head.rotation.x=.069*w+.09*charge
     }
-    wings.forEach((g,i)=>g.rotation.y=(i*2-1)*(.33+.706*sin(t*15)))
+    wings.forEach((g,i)=>{
+      if(boss)g.rotation.z=(i*2-1)*(.09+charge*.47+.32*sin(t*(aspect==='peak'?4.4:2.55)))
+      else g.rotation.y=(i*2-1)*(.33+.706*sin(t*15))
+    })
     arms.forEach((g,i)=>g.rotation.x=-(.22+charge*2.15+recoil*.57)+(i*2-1)*sin(t*5.2)*(moving?.413:.115))
+    pendants.forEach((g,i)=>{
+      g.rotation.z=sin(t*2.83+i)*.19+(2*i-1)*charge*.54
+      g.rotation.x=-torso.rotation.x-head.rotation.x+.14*sin(t*3.4)
+    })
     if(boss){
       stones[0].rotation.z=t*.133*phase
       const scale=1+charge*.081
@@ -221,10 +348,10 @@ function creature(parent,type){
   return {root,pose}
 }
 
-export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death}){
+export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,solved=s.seals}){
   const root=group(scene),enemies=[],effects=[],resources=new Set()
   const cfg=()=>s.rpg||{},bonus=k=>+cfg()[k]||0,skill=k=>cfg().skills?.includes(k)
-  const maxHealth=()=>100+bonus('vitality')+min(35,Math.floor((s.xp||0)/100))
+  const maxHealth=()=>100+bonus('vitality')+min(35,progress(s.xp||0).level-1)
   const durations=[.39,4,10,1.15],cooldowns=[0,0,0,0]
   const track=o=>{resources.add(o);return o}
   const shard=track(new T.OctahedronGeometry(1))
@@ -277,7 +404,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   cover.visible=false
   function add(type,x,z){
     if(off||!species[type])return
-    const model=creature(root,type),p=model.root.position,k=species[type]
+    const model=creature(root,type,type==='boss'?chapter?.id:null),p=model.root.position
+    const k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45}:species[type]
     p.set(x,height(x,z),z)
     model.root.traverse(o=>{if(o.geometry){track(o.geometry);track(o.material)}})
     const shadow=particle(base,0x15122e,type==='boss'?1.5:type==='golem'?.9:.6,model.root,.26)
@@ -333,16 +461,19 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       if(phase>e.phase){
         e.phase=phase;e.lock=.66;e.opening=0;endWind(e)
         wave(e.p,amber,3.8,.58);burst(at,amber,19,2)
-        toast(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.')
+        toast(chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
       }
     }
   }
   function cast(index){
     if(off||!Number.isInteger(index)||index<0||index>=4||cooldowns[index]>0||hp<=0)return false
-    const cost=[0,21,0,19][index]
+    const r=cfg(),role=r.class
+    const color=signatures[role]?.[2]??aqua
+    const mastered=skill('mastery')
+    const cost=[0,mastered&&role==='Elementalist'?12:21,0,role==='Explorer'?9:19][index]
     if(stamina<cost){toast('Die Ausdauer lädt sich wieder auf.');return false}
-    const e=nearest(),r=cfg(),magic=bonus('magicBonus')
-    durations[3]=skill('dash')?.86:1.15
+    const e=nearest(role==='Ranger'?16:12),magic=bonus('magicBonus')
+    durations[3]=(skill('dash')?.86:1.15)*(mastered&&role==='Explorer'?.75:1)
     cooldowns[index]=durations[index]
     stamina-=cost
     if(cost)regenDelay=.37
@@ -354,7 +485,24 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       const a=hero.rotation.y
       const far=pos.clone().add(vec(sin(a)*10,.04,cos(a)*10))
       const start=pos.clone().add(vec(.31*cos(a)+.32*sin(a),.12,.32*cos(a)-.31*sin(a)))
-      const charged=++combo%3===0,tint=charged?amber:r.weapon==='frost'?frost:aqua
+      const charged=++combo%3===0,tint=charged?color:r.weapon==='frost'?frost:aqua
+      if(charged&&e){
+        if(r.rune==='aurora')hp=min(maxHp,hp+4)
+        if(role==='Artificer'){
+          stamina=min(100,stamina+15)
+          if(mastered)cooldowns[2]=max(0,cooldowns[2]-1)
+        }
+        if(role==='Ranger'&&mastered)cooldowns[1]=max(0,cooldowns[1]-1)
+        if(role==='Spellblade'){
+          const reach=mastered?5:3.8
+          wave(player,color,reach)
+          for(const m of [...enemies])if(!gated(m)&&dist(player,m.p)<reach)spellHit(m,9+magic*.3)
+        }
+        if(role==='Summoner'&&r.pet){
+          const second=enemies.find(m=>m!==e&&!gated(m)&&dist(e.p,m.p)<(mastered?8:5))
+          if(second){wave(second.p,color,1.4);spellHit(second,12+magic*.5)}
+        }
+      }
       const tail=group(root)
       const core=particle(ball,0xffffff,.127,tail)
       particle(ball,tint,charged?.31:.247,tail,.6,true)
@@ -369,25 +517,39 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         trail.forEach((o,j)=>{o.position.set(.085*sin(j+p*8),.085*cos(j+p*8),-j*.19);o.rotation.z=j+p*TAU})
       },()=>{if(e)spellHit(e,(12+bonus('power')+.24*magic)*(charged?1.5:1))})
     }else if(index===1){
-      wave(player,frost,6,.46)
+      const radius=role==='Elementalist'?8:6
+      wave(player,color,radius,.46)
       for(let i=0;i<19;i++){
         const a=i*TAU/19,origin=player.clone()
         fx(particle(shard,i%2?frost:0xffffff,.2),.63,(p,o)=>{
-          const r=6*Math.min(1,p*1.63)
+          const r=radius*Math.min(1,p*1.63)
           o.position.copy(origin).add(vec(cos(a)*r,.24+.26*sin(p*PI),sin(a)*r))
           o.rotation.z=cos(a)*.5;o.rotation.x=-sin(a)*.5
           o.scale.set(.12,sin(PI*p)*.79,.12)
         })
       }
-      for(const m of [...enemies])if(!gated(m)&&dist(player,m.p)<6.01)spellHit(m,28+magic*1.5,true)
+      const targets=enemies.filter(m=>!gated(m)&&dist(player,m.p)<radius+.01)
+      for(const m of targets)spellHit(m,28+magic*1.5,true)
+      if(role==='Druid')hp=min(maxHp,hp+min(3,targets.length)*(mastered?6:4))
     }else if(index===2){
       shield=2.65
       hp=min(maxHp,hp+30+Math.round(.48*magic)+(skill('heal')?12:0))
-      wave(player,aqua,2.4);burst(pos,aqua,12,1.12)
+      if(role==='Mystic'){
+        cooldowns[1]=0
+        if(mastered)stamina=min(100,stamina+20)
+      }
+      const reach=role==='Rune Knight'&&mastered?4:2.4
+      if(role==='Rune Knight'){
+        for(const m of [...enemies])if(!gated(m)&&dist(player,m.p)<reach)spellHit(m,6,true)
+      }
+      if(r.rune==='pulse')stamina=min(100,stamina+25)
+      wave(player,color,reach);burst(pos,color,12,1.12)
     }else{
       dodging=.265
       dash.set(sin(hero.rotation.y),0,cos(hero.rotation.y));grace=.44
-      burst(pos,frost,8,.7)
+      if(role==='Guardian')shield=max(shield,mastered?1.4:.88)
+      if(r.rune==='gale')cooldowns[1]=max(0,cooldowns[1]-1)
+      burst(pos,color,8,.7)
     }
     return true
   }
@@ -401,25 +563,35 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   }
   function gated(e){
     return dungeon&&((e.type==='boss'&&e.home.z<=-10&&player.z>=-5)||
-      (Array.isArray(s.seals)&&s.seals.length<3&&(player.z>2)!==(e.p.z>2)))
+      (Array.isArray(solved)&&solved.length<3&&(player.z>2)!==(e.p.z>2)))
   }
   function warn(e){
     const boss=e.type==='boss',turn=e.combo++
-    const donut=boss&&e.phase===3&&turn%3===2
-    const rain=boss&&e.phase>=2&&turn%3===1
+    const tide=boss&&chapter?.id==='coast',storm=boss&&chapter?.id==='peak'
+    const donut=tide?turn%2===0:boss&&!storm&&e.phase===3&&turn%3===2
+    const rain=storm||boss&&e.phase>=2&&turn%3===1&&!donut
     const ranged=e.type==='wisp'||e.type==='slime'||rain||boss&&dist(player,e.p)>4.6&&!donut
-    const radius=donut?6.6:rain?2.16:ranged?(boss?2.36:1.72):boss?4.8:3.98
-    const inner=donut?2.53:0
-    const duration=boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09
-    const warning=donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!'
+    const radius=storm?1.64:tide&&donut?8.7:donut?6.6:rain?2.16:ranged?(boss?2.36:1.72):boss?4.8:3.98
+    const inner=donut?tide?3.5-e.phase*.39:2.53:0
+    const duration=storm?1.77-e.phase*.17:boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09
+    const cross=storm&&e.phase===3&&turn%2===0
+    const warning=storm?cross?'Blitzkreuz · Schräg ausweichen!':'Blitzreihe · Linie verlassen!':tide?donut?'Flutring · Unter die Flügel!':'Ebbe · Weg vom Leuchten!':donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!'
     const marker=group(root),geo=[],points=[]
-    for(const n of rain?[-1,0,1]:[0]){
+    const pattern=storm?[-2,-1,0,1,2]:rain?[-1,0,1]:[0]
+    if(cross)pattern.push(3,4,5,6)
+    for(const n of pattern){
       const pos=(ranged?player:e.p).clone()
       const a=Math.atan2(e.p.z-player.z,e.p.x-player.x)
-      pos.x+=sin(a)*n*3.48;pos.z-=cos(a)*n*3.48
+      if(storm){
+        const offset=n>2?[-2,-1,1,2][n-3]:n
+        if(n>2||!cross&&e.phase>1&&turn%2===1)pos.z+=offset*3
+        else pos.x+=offset*3
+      }else{
+        pos.x+=sin(a)*n*3.48;pos.z-=cos(a)*n*3.48
+      }
       pos.y=height(pos.x,pos.z)
       const g=group(marker,pos.x,pos.y+.076,pos.z)
-      const colour=donut?0xff5eb9:0xff5338
+      const colour=storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
       const surface=(inr,outr,alpha)=>{
         let ring=track(new T.RingGeometry(inr,outr,52,dungeon?1:6));geo.push(ring)
         ring.rotateX(-PI/2)
@@ -447,7 +619,12 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       if(progress>=1){
         const d=dist(item.pos,player)
         if(d<w.radius&&d>=w.inner&&player.y-item.pos.y<2.7)takeHit(e.k.damage+e.phase-1)
-        wave(item.pos,fire,w.radius,.27)
+        if(e.type==='boss'&&chapter?.id==='peak'){
+          const bolt=particle(shard,0xfff9cd,1)
+          bolt.position.copy(item.pos);bolt.position.y+=5
+          fx(bolt,.26,(p,m)=>m.scale.set(.55*(1-p),5,.55*(1-p)))
+        }
+        wave(item.pos,e.type==='boss'&&chapter?e.k.tint:fire,w.radius,.27)
         burst(item.pos,fire,e.type==='boss'?16:9,w.radius*.6)
       }
     }
@@ -469,7 +646,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     if(!e.active&&d<k.reach&&!blocked){
       e.active=true;e.lock=boss?1.29:.42
       if(boss){
-        toast('Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
+        toast(chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
         wave(p,amber,5,.9);burst(p.clone().add(vec(0,2,0)),aqua,18,2.4)
       }
     }

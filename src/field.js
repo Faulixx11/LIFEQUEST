@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {green} from './green.js'
+import {chapterAt,completeChapter,canEnter} from './journey.js'
+import {frontier} from './frontier.js'
 import {temple,symbols} from './temple.js'
 import {battle} from './battle.js'
 import {traveler,companion,gem,ring,sphere,rod,part,dispose} from './traveler.js'
@@ -13,10 +15,11 @@ export function field(r,canvas,s,api){
  let scene,camera,map,hero,combat,pet,fx=[],walls=[],spots=[],dungeon,visual,preview,active,low,shown,aim,time=0,stamp=0,foot=0,creatures=[],loading=false
  let yaw=0,pitch=.15,zoom=6.5,jump=0,vy=0,walk=0,held={},joy=[0,0],drag,elapsed=0,progress=0,cinema=0
  const player=vec(),follow=vec(),anchor=new T.Group()
+ let chapter,progression,solved,cleared=false
  const height=(x,z)=>map.height(x,z)
  function block(x,z,w,d=w){walls.push({x,z,w,d})}
  function valid(x,z){
-  return map.inside(x,z)&&!(dungeon&&s.seals.length<3&&abs(z-2)<.55)&&!walls.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
+  return map.inside(x,z)&&!(dungeon&&solved.length<3&&abs(z-2)<.55)&&!walls.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
  }
  function move(p,dx,dz){
   let steps=max(1,Math.ceil(hypot(dx,dz)/.16))
@@ -34,7 +37,14 @@ export function field(r,canvas,s,api){
  }
  function spot(x,z,label,page,arg,rad=2.65){spots.push({x,z,label,page,arg,rad})}
  function objective(){
-  if(dungeon)return s.boss?['Tempel geheilt',0,16]:s.seals.length===3?['Besiege Elyr',0,-16]:['Erwecke die Siegel',0,9]
+  if(dungeon)return cleared?['Zum Ausgang',0,16]:solved.length===3?['Befreie '+(chapter?.boss??'Elyr'),0,-16]:['Erwecke die Siegel',0,9]
+  if(chapter){
+   if(!progression.met)return ['Sprich mit '+chapter.npc,-2,7]
+   if(progression.won)return ['Reisekarte öffnen',0,12]
+   if(canEnter(s,chapter))return [chapter.hall,0,-18]
+   const [x,z,title]=chapter.landmarks.find((_,i)=>!progression.sites.includes(i))
+   return [title,x,z]
+  }
   if(!s.met)return ['Sprich mit Elara',-2,7]
   if(s.boss)return ['Zum Heimathafen',5,10]
   if(s.rpg.key)return ['Betritt den Waldtempel',0,-27]
@@ -46,7 +56,13 @@ export function field(r,canvas,s,api){
  function win(type,x,z){
   sound('reward')
   if(type==='boss'){
+   cleared=true
+   if(chapter){
+    const first=completeChapter(s,chapter)
+    save();go('chapterWin',first);return
+   }
    if(!s.boss){s.boss=true;s.xp+=50;s.rpg.essence+=12;s.rpg.treasure+=20;if(!s.rpg.owned.includes('nova'))s.rpg.owned.push('nova');save();go('victory')}
+   else toast('Elyr ist frei · Wiederholung abgeschlossen')
   }else{
    if(!s.bestiary.includes(type)){s.bestiary.push(type);s.xp+=5;s.rpg.materials.crystal+=1;save();toast('Neuer Eintrag · +5 XP und ein Kristall')}
    else toast('Der Geist ist zur Ruhe gekommen.')
@@ -63,30 +79,54 @@ export function field(r,canvas,s,api){
   rod(g,'#51617b',0,.67,0,.44,.38,.32)
   let c=['#80ffad','#ffcd74','#80eaff'][i],m=gem(g,c,0,1.42,0,.278,.445)
   let circle=ring(g,c,0,1.42,0,.53,.024)
-  fx.push(t=>{m.rotation.y=t;m.position.y=1.42+.085*sin(t*2+i);circle.rotation.y=.4*sin(t);circle.rotation.z=t;circle.scale.setScalar((inside?s.seals:s.visits).includes(i)?1.35:1)})
-  spot(x,z,label,inside?'seal':'shrine',i,3.2)
+  if(chapter&&!inside){
+   if(chapter.id==='peak'){
+    const vane=new T.Group();g.add(vane);vane.position.y=3.35
+    rod(g,'#694740',0,2.38,0,.063,2.3)
+    part(vane,new T.BoxGeometry(2.42,.09,.09),'#ffcc79')
+    part(vane,new T.ConeGeometry(.33,.63,4),'#ffb347',1.21).rotation.z=-PI/2
+    part(vane,new T.BoxGeometry(.61,.53,.11),'#bf4962',-.87)
+    fx.push(t=>{vane.rotation.y=progression.sites.includes(i)?PI/2:sin(t*1.7)*.9})
+   }else if(i===0){
+    for(let k of [-1,1])rod(g,'#765031',k*.88,1.72,0,.086,3.44)
+    part(g,new T.BoxGeometry(2,.14,.24),'#935634',0,3.45)
+    const bell=new T.Group();g.add(bell);bell.position.y=3.4
+    rod(bell,'#fbbf47',0,-.52,0,.5,.75,.22)
+    rod(bell,'#ef9439',0,-.89,0,.57,.13)
+    sphere(bell,'#56324a',0,-1.04,0,.14)
+    fx.push(t=>{bell.rotation.z=progression.sites.includes(i)?.19*sin(t*3):0})
+   }
+  }
+  fx.push(t=>{m.rotation.y=t;m.position.y=1.42+.085*sin(t*2+i);circle.rotation.y=.4*sin(t);circle.rotation.z=t;circle.scale.setScalar((inside?solved:chapter?progression.sites:s.visits).includes(i)?1.35:1)})
+  spot(x,z,label,inside?(chapter?'chapterSeal':'seal'):chapter?'landmark':'shrine',i,3.2)
  }
  function spawn(){
   if(dungeon){
-   for(let [i,x] of [-5,0,5].entries())runestone(x,i===1?6:11,i,symbols[i]+' · Siegel',true)
-   spot(0,17,'Zurück nach Greenhaven','leave',null,2.4)
-   spot(0,2,'Torinschrift','riddle',null,3)
-   if(!s.secret){
+   for(let [i,x] of [-5,0,5].entries())runestone(x,i===1?6:11,i,(chapter?.sigils??symbols)[i]+' · Siegel',true)
+   spot(0,17,chapter?'Rückweg · '+chapter.name:'Zurück nach Greenhaven',chapter?'campaign':'leave',null,2.4)
+   spot(0,2,'Torinschrift',chapter?'campaign':'riddle',null,3)
+   if(!progression.secret){
     let bx=new T.Group();scene.add(bx);bx.position.set(13,.45,10)
     part(bx,new T.BoxGeometry(1.6,.89,1),'#813c37')
     for(let k of [-1,1])part(bx,new T.BoxGeometry(.13,.96,1.04),'#f8cb74',k*.59)
     gem(bx,'#ffec92',0,0,.53,.15);marker(13,1.72,10,'#ffc347')
-    fx.push(()=>{bx.visible=!s.secret});spot(13,10,'Verborgene Truhe','secret')
+    fx.push(()=>{bx.visible=!progression.secret});spot(13,10,'Verborgene Truhe',chapter?'chapterSecret':'secret')
    }
-   if(!s.boss){
-    creatures.push(combat.add('slime',3.4,6.8),combat.add('wisp',-4,5))
-    if(s.seals.length===3)awaken()
-   }
+   creatures.push(combat.add(chapter?.foes[0][0]??'slime',3.4,6.8),combat.add('wisp',-4,5))
+   if(solved.length===3)awaken()
   }else{
-   let guide=traveler({skin:'#e3ae80',shirt:'#743f76',hair:'#d8c399',cut:3,hat:0,pants:'#474168',shoes:'#473233'},{armor:'moon',weapon:'frost'})
+   let guide=traveler({skin:'#e3ae80',shirt:'#743f76',hair:chapter?'#3c253d':'#d8c399',cut:chapter?1:3,hat:0,pants:'#474168',shoes:'#473233'},{armor:chapter?.id==='peak'?'flame':chapter?'oak':'moon',weapon:'frost'})
    guide.position.set(-2,height(-2,7),7);scene.add(guide);block(-2,7,.28)
    fx.push(t=>{guide.rotation.y=Math.atan2(player.x+2,player.z-7);guide.userData.run(t,0,0,false,false)})
    marker(-2,guide.position.y+2.55,7,'#ffda67')
+   if(chapter){
+    spot(-2,7,chapter.npc+' · '+chapter.role,'chapterNPC',null,3.6)
+    spot(0,12,'Reisekarte','regions')
+    spot(0,-18,chapter.hall,'chapterPortal',null,4.2)
+    chapter.landmarks.forEach(([x,z,n],i)=>runestone(x,z,i,n,false))
+    for(const [type,x,z] of chapter.foes)creatures.push(combat.add(type,x,z))
+    return
+   }
    spot(-2,7,'Elara · Wegweiserin','elara',null,3.6)
    spot(5,10,'Heimatreich','home',null,3.1)
    marker(5,height(5,10)+2,10,'#ffecb3')
@@ -97,30 +137,34 @@ export function field(r,canvas,s,api){
  }
  let awake=false
  function awaken(){
-  if(awake||s.boss)return
+  if(awake||cleared)return
   awake=true;creatures.push(combat.add('boss',0,-17))
-  toast('Das Tor öffnet sich · Elyr erwacht')
+  toast('Das Tor öffnet sich · '+(chapter?.boss??'Elyr')+' erwacht')
  }
  function rebuild(style){
   dispose(hero);dispose(pet);pet=null
   hero=traveler(style||s.style,s.rpg);anchor.add(hero)
   if(s.rpg.pet){pet=companion(s.rpg.pet);scene.add(pet);pet.position.copy(player)}
-  visual=JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet])
+  visual=JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet,s.rpg.charm,s.rpg.rune])
  }
  function resize(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();r.setSize(innerWidth,innerHeight,false)
  }
  function start(zone,x,z){
-  active=true;dungeon=zone==='temple';s.zone=zone;reset()
+  chapter=chapterAt(zone)
+  progression=chapter?s.journey[chapter.id]:s
+  solved=chapter?progression.solved:s.seals
+  active=true;dungeon=zone==='temple'||zone===chapter?.dungeon;s.zone=zone;reset()
+  cleared=false
   if(scene){combat.clear();anchor.removeFromParent();dispose(scene)}
   scene=new T.Scene();scene.add(anchor);camera=new T.PerspectiveCamera(54,1,.09,340)
   low=s.quality==='Low'||(s.quality==='Auto'&&innerWidth<740)
   r.shadowMap.enabled=!low;r.shadowMap.type=T.PCFSoftShadowMap
   r.setPixelRatio(min(devicePixelRatio,low?1:s.quality==='Ultra'?2:s.quality==='Medium'?1.1:1.45));resize()
   walls=[];spots=[];fx=[];creatures=[];preview=false;awake=false
-  map=(dungeon?temple:green)({scene,block,low,s})
+  map=(dungeon?temple:chapter?frontier:green)({scene,block,low,s,chapter,solved})
   warp(x??0,z??(dungeon?15:12));anchor.rotation.y=PI;rebuild()
-  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,win,death:()=>{warp(0,dungeon?15:12);toast('Zurück am sicheren Wegpunkt · Alles bleibt erhalten.')}})
+  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,win,chapter,solved,death:()=>{warp(0,dungeon?15:12);toast('Zurück am sicheren Wegpunkt · Alles bleibt erhalten.')}})
   spawn();updateCamera(1);lastSettings=settings();save()
  }
  let lastSettings=''
@@ -128,9 +172,9 @@ export function field(r,canvas,s,api){
  function refresh(){
   if(!active)return
   if(lastSettings!==settings())return start(s.zone,player.x,player.z)
-  if(visual!==JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet]))rebuild()
+  if(visual!==JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet,s.rpg.charm,s.rpg.rune]))rebuild()
  }
- function nearest(){return spots.filter(o=>dist(o,player)<o.rad&&!(o.page==='secret'&&s.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
+ function nearest(){return spots.filter(o=>dist(o,player)<o.rad&&!(['secret','chapterSecret'].includes(o.page)&&progression.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
  function interact(){let o=nearest();if(o)go(o.page,o.arg);else go('campaign')}
  function cast(i){if(!api.busy()&&active){if(i===4){if(jump<=.001)vy=6.4}else combat.cast(i)}}
  function reset(){held={};joy=[0,0];drag=null;aim=null}
@@ -171,7 +215,7 @@ export function field(r,canvas,s,api){
   let busy=api.busy()
   if(!busy){
    time+=dt
-   if(dungeon&&s.seals.length===3&&!awake&&!s.boss)awaken()
+   if(dungeon&&solved.length===3&&!awake)awaken()
    const pressed=(...a)=>Number(a.some(k=>held[k]))
    yaw+=(pressed('KeyQ')-pressed('KeyE'))*dt*2.15
    let dx=pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft')+joy[0],dz=pressed('KeyS','ArrowDown')-pressed('KeyW','ArrowUp')+joy[1]

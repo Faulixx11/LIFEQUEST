@@ -3,6 +3,48 @@
 // L/F: Lernen/Freizeit, R/N/A/K: ruhig/neugierig/aktiv/kreativ, W/E: Woche/Langzeit.
 export const categories = []
 export const quests = []
+// Stable identifiers are independent of their position in the catalogue.
+const expeditions = [
+ ['atlas','Kreativität',50,'Die Insel hinter dem Nebel','Zeichne die Küste eines erfundenen Königreichs. Trage Gebirge, Wasser und drei Siedlungen ein. Entwirf ein Wappen, das eine Ortsgeschichte verrät.','Karte, Legende und Wappen'],
+ ['ridge','Kreativität',35,'Berge im Gegenlicht','Zeichne dieselbe Bergkette in drei Ebenen. Lass ferne Gipfel heller und unschärfer werden. Lege zuletzt eine Lichtseite fest.','Eine Landschaft mit erkennbarer Tiefe'],
+ ['poster','Kreativität',25,'Kino ohne Kamera','Erfinde einen Film. Entwirf sein Plakat mit einer Silhouette, zwei Farben und einer Zeile, die neugierig macht.','Ein eigenständiges Plakat'],
+ ['panels','Kreativität',75,'Vier Seiten bis zum Morgen','Erfinde eine Figur, die vor Sonnenaufgang etwas finden muss. Widme je eine Seite der Suche, dem Irrtum, der Wendung und der Heimkehr.','Vier Comicseiten, Strichfiguren genügen'],
+ ['harbor','Handwerk',30,'Der Hafen aus einem Blatt','Falte eine freie Papierform zu einer Hafenhalle. Prüfe, wie sie ohne Klebstoff stehen kann, und zeichne die Faltfolge auf.','Ein selbst stehendes Modell und eine Anleitung'],
+ ['harvest','Kochen',25,'Burgerbaukasten','Entwirf einen veganen Burger aus Zutaten, die du kennst. Wähle etwas Herzhaftes, etwas Knackiges und eine Sauce. Plane eine Alternative bei Unverträglichkeiten.','Eine Rezeptkarte mit Mengen und Ersatzidee'],
+ ['spice','Kochen',15,'Das Duftarchiv','Lies die Beschreibungen dreier Gewürze auf Verpackungen oder in einem Kochbuch. Entwickle eine Kombination und erkläre, zu welchem Gericht sie passt.','Ein beschriftetes Gewürzprofil','Gewürzetiketten oder Kochbuch'],
+ ['recipe','Kochen',40,'Die Küche von morgen','Schreibe ein Lieblingsrezept auf. Plane eine zweite Version mit verfügbaren Zutaten und markiere, wo du Hilfe brauchst.','Zwei Varianten mit sicheren Arbeitsschritten'],
+ ['route','Entdeckung',20,'Ein Weg mit anderen Augen','Zeichne aus der Erinnerung einen vertrauten Weg. Wo könnte jemand mit Rollstuhl eine Pause machen oder eine Stufe umgehen? Markiere offene Fragen.','Ein Plan mit zwei konkreten Beobachtungen'],
+ ['museum','Kultur',25,'Ausstellung im Schuhkarton','Kuratiere drei eigene Alltagsdinge zu einem Thema. Schreibe zu jedem eine kurze Museumsbeschriftung und überlege eine Reihenfolge.','Eine Mini-Ausstellung','Drei eigene Gegenstände'],
+ ['argument','Politik',30,'Rat der Inseln','Ein Dorf hat Platz für eine Bibliothek oder einen Park. Beschreibe zwei Perspektiven fair. Formuliere einen Kompromiss und eine Frage, die vor der Entscheidung zu klären ist.','Eine begründete Ratsvorlage'],
+ ['source','Geschichte',35,'Zwei Blicke auf ein Ereignis','Lies zwei unterschiedliche Darstellungen desselben Ereignisses. Notiere Urheber, Datum und Zielgruppe. Wo stimmen sie überein und was bleibt unklar?','Quellenvergleich mit offener Frage','Zwei Darstellungen'],
+ ['seed','Naturwissenschaften',15,'Experiment auf dem Papier','Entwirf einen Vergleich zum Keimen von Samen. Ändere nur eine Bedingung, halte die übrigen gleich und skizziere eine leere Messtabelle.','Versuchsplan mit überprüfbarer Vorhersage'],
+ ['light','Fotografie',25,'Ein Gegenstand, drei Stimmungen','Fotografiere einen eigenen Gegenstand vor einem neutralen Hintergrund in drei Lichtstimmungen. Alternativ skizziere die Schatten.','Drei Bilder mit kurzen Titeln'],
+ ['score','Musik',15,'Namis Rückkehr','Erfinde ein Motiv mit vier Tönen oder Silben. Verändere den Rhythmus für die Heimfahrt. Summen, Klopfen oder Notieren genügt.','Ein Motiv in zwei Fassungen',''],
+ ['quiet','Erholung',5,'Ein stiller Aussichtspunkt','Wähle einen angenehmen Platz. Nimm eine Farbe oder ein Geräusch wahr und bleib so kurz oder lange du möchtest.','Ein selbst gewählter Ruhemoment',''],
+ ['tales','Literatur',30,'Der unzuverlässige Leuchtturm','Erzähle in zwei kurzen Briefen von derselben stürmischen Nacht, einmal vom Meer und einmal vom Land. Verstecke einen Widerspruch.','Zwei Briefe und eine mögliche Auflösung'],
+ ['trade','Sprachen',20,'Ankunft im Hafen','Schreibe in einer Sprache deiner Wahl einen Dialog über Ankunft und Wegsuche. Markiere drei Wendungen, die du wiederverwenden möchtest.','Ein Dialog mit sechs Zeilen'],
+ ['rules','Brettspiele',45,'Alle ins letzte Boot','Zeichne eine Insel mit sechs Feldern. Entwickle ein kooperatives Spiel, in dem alle Spielfiguren das Boot erreichen. Teste zwei Züge und ändere eine unklare Regel.','Spielplan und kurze Spielregeln'],
+ ['logic','Programmierung',25,'Der Routenplaner','Entwirf auf Papier eine Folge von Wenn-dann-Regeln, die je nach Wetter und Zeit einen Ausflug wählt. Teste widersprüchliche Eingaben.','Entscheidungsbaum mit drei Testfällen'],
+ ['sound','Natur',10,'Die Klangkarte','Lausche von einem ruhigen Ort aus. Ordne wahrgenommene Geräusche räumlich an oder stelle dir ihre Richtungen vor. Alternativ wähle sichtbare Bewegungen.','Eine gedankliche oder gezeichnete Karte',''],
+ ['letter','Freundschaften',10,'Eine geteilte Erinnerung','Formuliere eine kurze Nachricht zu einem schönen gemeinsamen Moment. Entscheide selbst, ob du sie weitergeben möchtest.','Ein Entwurf in deinen eigenen Worten',''],
+ ['plan','Organisation',15,'Wenn der Plan sich ändert','Wähle ein freiwilliges Vorhaben. Verbinde seinen ersten Schritt mit einem Ort und einer Gelegenheit. Erfinde eine ruhigere Alternative.','Ein Wenn-dann-Plan mit Ausweichmöglichkeit'],
+ ['design','Praktische Fähigkeiten',30,'Eine Anleitung ohne Worte','Wähle eine bekannte Alltagshandlung, etwa Papier falten. Zeichne sie als Folge aus Symbolen. Prüfe am nächsten Versuch, ob ein Schritt fehlt.','Eine nachvollziehbare Bildanleitung']
+]
+
+function addExpeditions(){
+ for(const [id,cat,min,title,desc,goal,materials='Papier, Stift'] of expeditions){
+  const reference=quests.find(q=>q.cat===cat)
+  const challenge=min>=35
+  const creative=['Kreativität','Musik','Handwerk','Fotografie','Brettspiele'].includes(cat)
+  quests.push({
+   id:'infinity-'+id,title,desc,goal,materials,cat,min,building:reference.building,
+   place:'both',cost:false,social:false,energy:min>=35?2:1,level:challenge?3:min>=20?2:1,
+   kind:reference.kind,mood:creative?'kreativ':cat==='Erholung'?'ruhig':'neugierig',
+   challenge,type:challenge?'Weekly':creative?'Creative':reference.kind==='Lernen'?'Learning':'Daily',
+   repeat:challenge?'weekly':true,requires:'',season:'',contentVersion:1
+  })
+ }
+}
 const moods = { R:'ruhig', N:'neugierig', A:'aktiv', K:'kreativ' }
 const environments = { i:'in', o:'out', b:'both' }
 
@@ -124,16 +166,44 @@ function words(value) {
   return [...new Set(norm(value).split(/[^a-z0-9]+/).filter(w => w.length >= 3 &&
     !['ich','mir','und','mit','die','das','der','mehr','mochte','will','einen','eine','fur','mein'].includes(w)))]
 }
+const feedbackLabels = {
+  fun:'Hat Spaß gemacht', repeat:'Gerne wieder', long:'Zu aufwendig',
+  easy:'Zu einfach', skip:'Kein Interesse', later:'Zurzeit unmöglich'
+}
+export function feedbackButtons(q, {s,btn,row,go,save}) {
+  if (!quests.includes(q)) return ''
+  const data = s.rpg.feedback
+  const label = feedbackLabels[data[q.id]]
+  return '<details><summary>Ideen anpassen'+(label?' · '+label:'')+'</summary>'+
+    '<small>„Kein Interesse“ und „Zurzeit unmöglich“ blenden Vorschläge aus. Du kannst im Questbuch erneut wählen.</small>'+
+    row(...Object.entries(feedbackLabels).map(([id,title])=>btn(title,()=>{
+      if(data[q.id]===id)delete data[q.id]
+      else data[q.id]=id
+      save()
+      go('detail',q.id,true)
+    },data[q.id]===id?'':'soft')))+
+    '<small>Zum Zurücksetzen die gewählte Bewertung noch einmal antippen.</small></details>'
+}
 export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) {
   const f = filters
   const available=words(f.materials), avoid=words(f.avoid)
+  const preferences=new Map()
+  for(const item of quests){
+    const vote=f.feedback?.[item.id]
+    if(!vote)continue
+    const strength=vote==='fun'||vote==='repeat'?2:vote==='skip'?-1:0
+    preferences.set(item.cat,(preferences.get(item.cat)||0)+strength)
+  }
   const mode={
     quick:q=>q.min>=5&&q.min<=15, short:q=>q.min>=15&&q.min<=30,
     standard:q=>q.min>=30&&q.min<=60, great:q=>q.min>=60&&q.min<=180,
     day:q=>q.min>=180, weekend:q=>q.type==='Weekly'||q.type==='Epic',
     cozy:q=>q.mood==='ruhig'&&q.kind==='Freizeit',
     discovery:q=>q.place==='out'||['Entdeckung','Natur','Kultur','Abenteuer'].includes(q.cat),
-    creative:q=>q.mood==='kreativ',knowledge:q=>q.kind==='Lernen'
+    creative:q=>q.mood==='kreativ',knowledge:q=>q.kind==='Lernen',
+    cooking:q=>q.cat==='Kochen',social:q=>q.social,
+    epic:q=>q.type==='Epic',skill:q=>['Programmierung','Praktische Fähigkeiten','Handwerk','Musik','Sprachen'].includes(q.cat),
+    offline:q=>!/(bildschirm|online|computer|tablet|internet|editor|handy|digital|webseite|software|smartphone|kamera|foto|video|recherche|programmier|aufnahme|app\b)/i.test([q.cat,q.desc,q.materials,q.requires].join(' '))
   }[f.mode]
   const fav = new Set(favorites), skip = new Set(blocked), seen = new Map()
   const now = new Date(), hour = now.getHours(), season = 'vvfffssshhhv'[now.getMonth()]
@@ -144,6 +214,8 @@ export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) 
   }
   const pool = []
   for (const q of list) {
+    const vote=f.feedback?.[q.id]
+    if(vote==='skip'||vote==='later')continue
     if (skip.has(q.id) || (seen.has(q.id) && q.repeat === false)) continue
     const known = seen.has(q.id) || fav.has(q.id)
     if (f.min && q.min > +f.min || f.energy && (q.energy || q.level) > +f.energy ||
@@ -155,9 +227,14 @@ export function suggest(list, filters={}, history=[], favorites=[], blocked=[]) 
     const hay = norm([q.cat, q.title, q.desc, q.goal, q.tags, q.materials,q.requires].join(' '))
     if(avoid.some(w=>hay.includes(w)))continue
     const material=norm(q.materials)
-    if(available.length&&material&&!available.some(w=>material.includes(w)))continue
+    if(f.tools==='none'&&material)continue
+    if(f.tools==='paper'&&material&&!material.split(/,| und /).every(x=>/^(papier|stifte?|bleistift|buntstifte?|blatt|blatt papier)$/i.test(x.trim())))continue
+    if(available.length&&material&&!material.split(/,| und /).every(x=>available.some(w=>x.includes(w))))continue
     const hits = terms => Math.min(2, terms.filter(w=>hay.includes(w.length > 5 ? w.replace(/(en|er|es|em|e|n)$/,'') : w)).length)
     let score = Math.random() * 4 + hits(interests) * 5 + hits(goals) * 4
+    score+=Math.max(-5,Math.min(5,preferences.get(q.cat)||0))
+    if(vote==='repeat')score+=7
+    if(vote==='long'||vote==='easy')score-=9
     if(available.length&&material)score+=6
     if (f.mood && q.mood === f.mood) score += 12
     if (fav.has(q.id)) score += 3
@@ -773,4 +850,6 @@ section('Entspannung',0,'bFR',`
 30!g|Stille Gesellschaft|Verbringe mit jemandem, den du kennst, eine ruhige Zeit. Ihr könnt nebeneinander lesen oder einfach aus dem Fenster schauen.|Eine freiwillige gemeinsame Pause
 60!W|Eine Insel der Ruhe|Probiere an verschiedenen Tagen zwei Arten der Erholung aus. Behalte die angenehmere in Erinnerung, ohne sie zu bewerten.|Zwei freie Ruhezeiten
 `)
+
+addExpeditions()
 
