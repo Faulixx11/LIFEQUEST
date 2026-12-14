@@ -42,10 +42,7 @@ test('Mirror temple preserves interaction positions and an open, traversable cor
  }
 })
 test('Eldoria contract: virtual and real unlock routes, puzzle state and one-time reward on reload',()=>{
- // Exercise the real journey engine with a temporary registry. Production stays unregistered until dependent PRs land.
- const inserted=!chapters.includes(c)
- if(inserted)chapters.push(c)
- try{
+  assert.ok(chapters.includes(c))
   const fresh=()=>({zone:'green',boss:true,xp:0,seals:[],wilds:{fragment:true,open:true},rpg:{key:true,experiences:0,owned:[],essence:0,treasure:0,materials:{crystal:0}}})
   let s=fresh();initJourney(s)
   assert.equal(chapterAt('mirror'),c)
@@ -84,5 +81,5 @@ test('Eldoria contract: virtual and real unlock routes, puzzle state and one-tim
   assert.deepEqual(s.rpg.owned,[c.reward])
   assert.equal(pathFor(s).at(-1).title,'IV · '+c.title)
   assert.ok(pathFor(s).at(-1).done)
- } finally {if(inserted)chapters.pop()}
+
 })

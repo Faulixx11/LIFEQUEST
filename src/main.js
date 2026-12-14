@@ -1,5 +1,9 @@
 import {equipment,reality,initRpg,grant,check,dailyTemplates} from './reality.js'
-import {shrines} from './field.js'
+import {normalizeContinent,currentPlace} from './continent.js'
+import {initTrials,trialPage} from './trials.js'
+import {continentPage,initNavigation} from './continent-map.js'
+import {chapterAt,chapters as campaign} from './journey.js'
+import {shrines,checkForestKey} from './field.js'
 import {symbols} from './temple.js'
 import {world} from './world.js'
 import {bookPage,updateBookHUD} from './book.js'
@@ -14,11 +18,15 @@ function prepare(s){
  initRpg(s)
  initJourney(s)
  initWilds(s)
+ normalizeContinent(s)
+ initTrials(s)
+ initNavigation(s)
+ checkForestKey(s)
+ if(s.zone==='temple'&&!s.rpg.key&&!s.boss)s.zone='green'
  initFauna(s)
  initEconomy(s)
  initGrand(s)
- s.version=4
- return s
+  return s
 }
 import {categories,quests,suggest,feedbackButtons} from './quests.js'
 import {residents,life,eventsOn} from './life.js'
@@ -55,20 +63,20 @@ const stages=['Inselanfang','Sommercamp','Kleines Dorf','Lebendiges Dorf','Blüh
 const spots=[[-5.7,-1.45],[-7,-9],[6,-9],[5.75,-1.7],[-12,-3],[11,-6],[-11,7],[10,7],[3.6,13]]
 const roofs=['#df5638','#40858f','#6986ae','#3c9991','#936349','#9867a9','#497bb5','#589961','#387b99']
 const cats=['Erholung','Schule','Allgemeinwissen','Kochen','Kreativität','Musik','Bewegung','Natur','Entdeckung']
-const newState=()=>({version:4,zone:'green',realm:'Aetheria',met:false,boss:false,secret:false,trophy:false,seals:[],visits:[],bestiary:[],born:Date.now(),name:'Alex',island:'Sonnenbucht',style:{skin:'#edb384',hair:'#653421',shirt:'#234956',pants:'#42657f',shoes:'#85492b',cut:0,hat:0,bag:false,glasses:false},interests:'',goals:'',people:structuredClone(residents),buildings:defaults.map((name,i)=>({name,type:i,level:[0,3,8].includes(i)?1:0,x:spots[i][0],z:spots[i][1],rot:0,color:roofs[i],cat:cats[i]})),weather:'Sonne',season:'Sommer',time:'Tag',quality:'Auto',iso:false,volume:22,events:[],history:[],skills:{},xp:0,coins:75,wood:4,stone:2,found:[],deco:[5,28,33,51,60,67,78,129,28].map((item,i)=>({item,room:[0,0,0,1,1,2,2,3,3][i],x:[-3,2,0,-2,3,-2,2,2,-3][i],z:[-2,0,-2,-2,-3,-1,-3,-3,-1][i],rot:0})),custom:[],extra:[],fav:[],blocked:[],active:[],chapter:0,log:[],receipts:{}})
+const newState=()=>({version:5,zone:'green',realm:'Aetheria',met:false,boss:false,secret:false,trophy:false,seals:[],visits:[],bestiary:[],born:Date.now(),name:'Alex',island:'Sonnenbucht',style:{skin:'#edb384',hair:'#653421',shirt:'#234956',pants:'#42657f',shoes:'#85492b',cut:0,hat:0,bag:false,glasses:false},interests:'',goals:'',people:structuredClone(residents),buildings:defaults.map((name,i)=>({name,type:i,level:[0,3,8].includes(i)?1:0,x:spots[i][0],z:spots[i][1],rot:0,color:roofs[i],cat:cats[i]})),weather:'Sonne',season:'Sommer',time:'Tag',quality:'Auto',iso:false,volume:22,events:[],history:[],skills:{},xp:0,coins:75,wood:4,stone:2,found:[],deco:[5,28,33,51,60,67,78,129,28].map((item,i)=>({item,room:[0,0,0,1,1,2,2,3,3][i],x:[-3,2,0,-2,3,-2,2,2,-3][i],z:[-2,0,-2,-2,-3,-1,-3,-3,-1][i],rot:0})),custom:[],extra:[],fav:[],blocked:[],active:[],chapter:0,log:[],receipts:{}})
 let toastTimer
 function toast(text){$('toast').textContent=text;$('toast').className='show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').className='',3000)}
 function parse(str){
  let a=JSON.parse(str,(k,v)=>['__proto__','constructor','prototype'].includes(k)?undefined:v)
- if(!a||![1,2,3,4].includes(a.version)||!Array.isArray(a.buildings)||a.buildings.length<9||!Array.isArray(a.history)||!a.style||!Array.isArray(a.people))throw Error()
+ if(!a||![1,2,3,4,5].includes(a.version)||!Array.isArray(a.buildings)||a.buildings.length<9||!Array.isArray(a.history)||!a.style||!Array.isArray(a.people))throw Error()
  let n=newState()
  for(let k in n)if(k in a&&(typeof a[k]!==typeof n[k]||a[k]===null||Array.isArray(n[k])!==Array.isArray(a[k])))throw Error()
  if(!a.buildings.every(o=>o&&Number.isInteger(o.type)&&o.type>=0&&o.type<9&&Number.isInteger(o.level)&&o.level>=0&&o.level<=5&&[o.x,o.z,o.rot].every(Number.isFinite)&&typeof o.name==='string')||!a.buildings[0].level||!a.people.every(p=>p&&p.style&&typeof p.name==='string')||!a.deco?.every(o=>Number.isInteger(o.item)&&o.item>=0&&[o.x,o.z,o.rot].every(Number.isFinite)))throw Error()
  for(let k of ['journal','projects','events','custom','history'])if(a[k]&&(!Array.isArray(a[k])||a[k].some(o=>!o||typeof o!=='object')))throw Error()
  if(a.events?.some(o=>!o.start||!o.end||!o.date||!Array.isArray(o.done)||!Array.isArray(o.people)))throw Error()
  if(a.history.some(o=>typeof o.id!=='string'||!Number.isFinite(Date.parse(o.date))))throw Error()
- let next={...n,...a,version:4}
- if(!['home','green','temple','coast','tide','peak','storm'].includes(next.zone)||next.seals.length>3||next.seals.some((v,i)=>v!==[0,2,1][i])||next.history.some(o=>typeof o.title!=='string'))throw Error()
+ let next={...n,...a}
+ if(!['home','green','temple','coast','tide','peak','storm','eldoria','mirror'].includes(next.zone)||next.seals.length>3||next.seals.some((v,i)=>v!==[0,2,1][i])||next.history.some(o=>typeof o.title!=='string'))throw Error()
  if([next.xp,next.coins,next.wood,next.stone].some(x=>!Number.isSafeInteger(x)||x<0))throw Error()
  if(next.journal?.some(m=>typeof m.title!=='string'||typeof m.date!=='string'||!Number.isFinite(Date.parse(m.date))))throw Error()
  if(a.rpg){
@@ -85,11 +93,10 @@ function parse(str){
  return next
 }
 let s=newState(),storageOK=true,store,migration=false
-s.version=4
 try{
  store=await archive()
  const raw=await store.read()
- if(raw){s=parse(raw);migration=JSON.parse(raw).version<4}
+ if(raw){s=parse(raw);migration=JSON.parse(raw).version<5}
 }catch{storageOK=false;toast('Spielstand nicht lesbar. Automatisches Speichern pausiert. Bitte Sicherung laden.')}
 prepare(s)
 s.music??=0
@@ -192,7 +199,7 @@ const chapters=[
 ].map(([title,intro,desc,cat],i)=>({id:'story'+i,title,intro,desc,cat,min:[2,5,10,5,3,10,5,10,1,5,3,3,5,5,5,10,5,10,5,5][i],level:1,repeat:false,building:Math.max(0,cats.indexOf(cat))}))
 function residentQuests(){return s.people.flatMap((p,i)=>p.quest?[{id:'person'+i,title:p.quest,desc:p.quest,intro:p.name+' · '+p.role,cat:s.buildings[p.home]?.cat||'Spaß',level:1,min:10,building:p.home,repeat:false}]:[])}
 function find(id){return [...chapters,...s.custom,...quests,...residentQuests()].find(q=>q.id===id)}
-const api={s,hud,sparkles,find,sound,btn,nav,row,gr,card,field,select,form,onSubmit,day,dailyTemplates:()=>dailyTemplates(s),panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
+const api={s,hud,position:()=>game.position(),valid:(x,z)=>game.valid(x,z),challenge:id=>game.challenge(id),sparkles,find,sound,btn,nav,row,gr,card,field,select,form,onSubmit,day,dailyTemplates:()=>dailyTemplates(s),panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
 $('hud').insertAdjacentHTML('beforeend','<section id="realmUI"></section>')
 async function openWorld(page,arg){
  if(game||leavingQuick)return
@@ -239,13 +246,15 @@ function go(page,arg,replace=false){
  if(!game&&page!=='daily')return openWorld(page,arg)
  if(current&&!replace&&current[0]!==page)stack.push(current)
  game?.unpreview();handlers=[];current=[page,arg]
+ if(page==='leave'&&s.forestEntrance==='east'&&s.wilds.open){travelZone('green',115,10);return}
  if(page==='green'||page==='leave'){travelZone('green',0,page==='leave'?-23:12);return}
  if(page==='home')page='book'
  if(page==='story')page='grand'
  if(page==='bag')page='supplies'
  if(page==='legend')page='fauna'
+ if(continentPage(page,arg,api)||trialPage(page,arg,api))return
  if(bookPage(page,arg,api)||grandPage(page,arg,api)||faunaPage(page,arg,api)||economyPage(page,arg,api))return
- if(page==='map')page='atlas'
+ if(page==='map')return go('continent',arg,true)
  if(journeyPage(page,arg,api,travelZone))return
  if(page==='guilds')return guildPage(api,quests,finished)
  if(['daily','reality','gear','forge','vault','skills','pet','epic'].includes(page))return reality(page,arg,api)
@@ -346,7 +355,7 @@ function drawHUD(){
  const r=s.rpg
  const link=(page,k,label)=>'<button data-nav="'+page+'">'+icon(k)+label+'</button>'
  $('realmUI').innerHTML=`<div id="vitals"><button data-nav="profile" title="${progress(s.xp).remaining || 0} XP bis zum nächsten Level"><b>${lvl()}</b><span>${esc(s.name)}<small>${esc(r.class)} · ${s.xp} XP</small></span></button><div id="health"></div><div id="energy"></div></div>
- <button id="quickLog" data-nav="daily">+ Aktivität</button><button id="objective" data-nav="grand"></button><button id="radar" data-nav="atlas"><canvas id="mini" width="270" height="270"></canvas><span>${regionName(s.zone)}</span></button>
+ <button id="quickLog" data-nav="daily">+ Aktivität</button><button id="objective" data-nav="grand"></button><button id="radar" data-nav="continent" aria-label="Kontinent öffnen"><canvas id="mini" width="270" height="270"></canvas><span>${regionName(s.zone)}</span></button>
  <div id="foe"></div><div id="quick">${link('reality','leaf','Mein Leben')}${link('quests','quests','Quests')}${link('gear','bag','Ausrüstung')}${link('book','menu','Buch')}</div>
  <div id="powers">${['star','sun','leaf','generator','flag'].map((ic,i)=>'<button data-cast="'+i+'" title="'+['Sternenfunke','Frostnova','Lichtkreis','Ausweichen','Springen'][i]+'">'+icon(ic)+'<small>'+[1,2,3,4,'↑'][i]+'</small><em></em></button>').join('')}</div>
  <div id="near"></div><div id="marker">◇</div>`
@@ -358,28 +367,36 @@ function overlay({state:v,player:p,yaw,near,dungeon,spots,creatures,objective:o,
  updateBookHUD(s,null,v,p)
  $('health').style.width=100*v.hp/v.maxHp+'%';$('energy').style.width=100*v.stamina/v.maxStamina+'%'
  let d=Math.round(Math.hypot(p.x-o[1],p.z-o[2]))
- $('objective').innerHTML='<small>✦ &nbsp; '+esc(s.realm)+' &nbsp; / &nbsp; Akt '+(['peak','storm'].includes(s.zone)?'III':s.boss?'II':'I')+'</small>'+esc(o[0])+' · '+(s.zone==='green'&&!s.rpg.key&&s.met&&!dungeon&&o[1]===0?Math.min(s.rpg.experiences,5)+' Erlebnisse':d+' m')
- $('marker').hidden=!aim||aim.z>1||d<3
+ const act=chapterAt(currentPlace(s))?.act??(s.boss?campaign.find(ch=>!s.journey[ch.id].won)?.act??'✧':'I')
+ $('objective').innerHTML='<small>✦ &nbsp; '+esc(s.realm)+' &nbsp; / &nbsp; Akt '+act+'</small>'+esc(o[0])+' · '+(d+' m')
+ $('marker').hidden=!aim||aim.z>1||Math.abs(aim.x)>.95||Math.abs(aim.y)>.92||d<3
  if(aim){$('marker').style.left=(aim.x+1)*50+'%';$('marker').style.top=(1-aim.y)*50+'%'}
  if($('near').dataset.label!==(near?.label||'')){$('near').dataset.label=near?.label||'';$('near').innerHTML=near?'<button data-nav="interact"><kbd>F</kbd>'+esc(near.label)+'</button>':''}
  const f=v.target
- $('foe').innerHTML=f?'<b>'+esc(f.name)+(f.level?' · St. '+esc(f.level):'')+'</b><progress max="'+f.maxHp+'" value="'+f.hp+'"></progress>'+esc(f.warning||''):''
+ $('foe').innerHTML=f?'<b>'+esc(f.name)+(f.level?' · St. '+esc(f.level):'')+'</b><progress max="'+f.maxHp+'" value="'+f.hp+'"></progress>'+esc(f.warning||''):esc(v.guide?.text??'')
  $('realmUI').style.boxShadow=v.hurt>0?'inset 0 0 85px #ff432885':''
  for(let [i,e] of [...document.querySelectorAll('#powers em')].entries())e.textContent=v.cooldowns[i]>.4?Math.ceil(v.cooldowns[i]):''
  let c=$('mini').getContext('2d');c.save();c.fillStyle=dungeon?'#242437':'#334f43';c.fillRect(0,0,270,270)
  c.translate(135,135);c.rotate(yaw);let sc=dungeon?6:4;c.scale(sc,sc);c.translate(-p.x,-p.z)
- c.fillStyle=dungeon?'#595575':'#417e85';c.fillRect(-60,-7,120,4)
- c.fillStyle='#95896b';c.fillRect(-1.3,-29,2.6,70);c.fillRect(-42,9,232,2)
+ if(!dungeon){
+  c.fillStyle='#417e85';c.fillRect(-45,-7,90,4)
+  c.fillStyle='#95896b'
+  c.fillRect(Math.round(p.x/96)*96-1,p.z-52,2,104)
+  c.fillRect(p.x-52,9+Math.round((p.z-10)/96)*96,104,2)
+ }
  function dot(x,z,col,r){c.fillStyle=col;c.beginPath();c.arc(x,z,r,0,7);c.fill()}
  for(let a of spots)dot(a.x,a.z,'#ffe39a',1)
  for(let m of creatures)if(m?.parent)dot(m.position.x,m.position.z,'#ff815e',1)
- dot(o[1],o[2],'#ffba30',1.45);c.restore();c.fillStyle='white';c.beginPath();c.moveTo(135,117);c.lineTo(146,149);c.lineTo(135,144);c.lineTo(124,149);c.fill()
+ const limit=Math.min(1,29/Math.max(1,d))
+ const ox=p.x+(o[1]-p.x)*limit,oz=p.z+(o[2]-p.z)*limit
+ if(d>2){dot(ox,oz,'#482835',2.45);dot(ox,oz,'#ffcb42',1.8)}
+ c.restore();c.fillStyle='white';c.beginPath();c.moveTo(135,117);c.lineTo(146,149);c.lineTo(135,144);c.lineTo(124,149);c.fill()
 }
 function storyPage(page,i){
  let r=s.rpg
- let chain=card('<h4>Schlüssel zum Waldtempel</h4><p>'+(r.key?'✓ Der Weg steht dir dauerhaft offen.':'Erlebe drei echte Aktivitäten, darunter eine kreative, oder fünf frei gewählte. Auch Erholung zählt.')+'</p><b>'+r.experiences+' Erlebnisse · '+r.essence+' Essenz · '+r.treasure+' Schatzpunkte</b>'+row(nav('Dauerquests','daily',null,''),nav('Challenges','epic'),nav('Schatzkammer','vault')),'accent')
+ let chain=card('<h4>Schlüssel zum Waldtempel</h4><p>'+(r.key?'✓ Der Weg steht dir dauerhaft offen.':'Erlebe drei echte Aktivitäten, darunter eine kreative, oder fünf frei gewählte. Auch Erholung zählt. Alternativ befreie Sylvar und besuche die drei Schreine.')+'</p><b>'+r.experiences+' Erlebnisse · '+r.essence+' Essenz · '+r.treasure+' Schatzpunkte</b>'+row(nav('Dauerquests','daily',null,''),nav('Challenges','epic'),nav('Schatzkammer','vault')),'accent')
  if(page==='elara')return panel('Elara · Wegweiserin',card('<h3>„Du kommst aus der Welt hinter dem Riss?“</h3><p>Als der Himmel zerbrach, verstummte Elyr. Jetzt bewacht er den Tempel sogar vor uns. Dieses Buch bindet die Essenz deiner Erlebnisse. Ein Bild, eine Entdeckung oder ein freier Nachmittag können sein Siegel lösen.</p>')+btn(s.met?'Questbuch öffnen':'Questbuch annehmen',()=>{s.met=true;save();go('reality')}))
- if(page==='campaign'||page==='portal')return panel(s.boss?'II · Das Echo':'I · Der Riss',regionsButton(api)+card(s.boss?'Elyr hat dir sein Licht anvertraut. An der Silver Coast wartet Nami auf dich.':s.zone==='temple'?'Suche drei Siegel. Das Blatt erwacht vor dem Mond. Der Stern leuchtet zuletzt. Jenseits des Tores wartet Elyr.':'Sprich mit Elara auf dem Weg, folge der Straße nach Norden über die Brücke und suche den leuchtenden Torbogen.')+(page==='portal'&&r.key?btn('Waldtempel betreten',()=>travelZone('temple',0,15),'full sun'):'')+chain+row(nav('Ostweg','trail'),nav('Weltkarte','atlas'),nav('Echte Abenteuer','reality'),nav('Schmiede','forge'),nav('Abenteuerpfad','grand'),s.boss?nav('Trophäe','display'):''))
+ if(page==='campaign'||page==='portal')return panel(s.boss?'Reise durch Aetheria':'I · Der Riss',regionsButton(api)+card(s.boss?(campaign.find(ch=>!s.journey[ch.id].won)?.story??'Die Straße der vier Lichter wartet auf dich.'):s.zone==='temple'?'Suche drei Siegel. Das Blatt erwacht vor dem Mond. Der Stern leuchtet zuletzt. Jenseits des Tores wartet Elyr.':'Sprich mit Elara auf dem Weg, folge der Straße nach Norden über die Brücke und suche den leuchtenden Torbogen.')+(page==='portal'&&r.key?btn('Waldtempel betreten',()=>travelZone('temple',0,15),'full sun'):'')+chain+row(nav('Ostweg','trail'),nav('Weltkarte','continent'),nav('Echte Abenteuer','reality'),nav('Schmiede','forge'),nav('Abenteuerpfad','grand'),s.boss?nav('Trophäe','display'):''))
  if(page==='trail'){
   const pos=game.position(), w=s.wilds
   const here=s.zone==='green'?biomeAt(pos.x,pos.z,w.seed).name:regionName(s.zone)
@@ -387,14 +404,14 @@ function storyPage(page,i){
   const seen=biomes.filter(({id})=>w.visited.includes(id))
   const steps=[['Mondkraut',32,10,w.collected.includes('herb')],['Verborgene Truhe',52,17,w.collected.includes('chest')],['Sylvar',72,10,w.fragment],['Kristalltor',95,10,w.open],['Waldtempel am Kristallpfad',118,10,s.boss]]
   return panel('Der Ostweg',card('<small>'+esc(here)+' · X '+Math.round(pos.x)+' · Z '+Math.round(pos.z)+'</small><h3>Von Greenhaven ins Kristalltal</h3>Folge vom Gasthof aus der Straße nach Osten. X steigt nach Osten, Z nach Süden. Nähere dich einem Ort und drücke F.'+steps.map(([name,x,z,done])=>'<p>'+(done?'✓ ':'◇ ')+name+' · '+x+' / '+z+'</p>').join(''),'accent')+
-    card('<h3>Kristalltor</h3>'+(w.open?'Geöffnet':missing.length?'Noch erforderlich · '+missing.join(' und '):'Bereit zum Öffnen')+row(nav('Abenteuerpfad','grand'),nav('Aktivität','daily')))+
+    chain+card('<h3>Kristalltor</h3>'+(w.open?'Geöffnet':missing.length?'Noch erforderlich · '+missing.join(' und '):'Bereit zum Öffnen')+row(nav('Abenteuerpfad','grand'),nav('Aktivität','daily')))+
     card('<h3>Erkundete Landschaften · '+seen.length+' / '+biomes.length+'</h3>'+seen.map(b=>b.name).join(' · '))+nav('Karte','atlas'))
  }
  if(page==='atlas'){
-  const fast=(label,x,z)=>btn(label,()=>{if(s.zone!=='green')travelZone('green',x,z);else{close();game.warp(x,z)}})
-  return panel(s.realm,nav('Ostweg · Orte und Koordinaten','trail',null,'full sun')+regionsButton(api)+card('<h3>Greenhaven</h3><p>Norden · Waldtempel<br>Fluss · Drei Brücken<br>Süden · Elara und Gasthof</p><small>Goldene Punkte markieren Orte, rote Punkte zeigen Geister.</small>'+row(fast('Gasthof',0,12),fast('Waldtor',0,-24),nav('Abenteuerpfad','grand')))+card('<h4>Schreine · '+s.visits.length+'/3</h4>'+shrines.map(([x,z,n],j)=>row(s.visits.includes(j)?fast(n,x,z+2):btn('Markieren · '+n,()=>{s.waypoint=j;save();close()},'soft'))).join(''))+row(nav('Kampagne','campaign'),nav('Sammlung','legend'),s.zone==='temple'?nav('Tempel verlassen','leave'):''))
+  const fast=(label,x,z)=>btn(label,()=>{if(s.zone!=='green')travelZone('green',x,z);else{close();game.warp(x,z);save();hud()}})
+  return panel(s.realm,nav('Kontinent · zu Fuß reisen','continent')+nav('Ostweg · Orte und Koordinaten','trail',null,'full sun')+regionsButton(api)+card('<h3>Greenhaven</h3><p>Norden · Waldtempel<br>Fluss · Drei Brücken<br>Süden · Elara und Gasthof</p><small>Goldene Punkte markieren Orte, rote Punkte zeigen Geister.</small>'+row(fast('Gasthof',0,12),fast('Waldtor',0,-24),nav('Abenteuerpfad','grand')))+card('<h4>Schreine · '+s.visits.length+'/3</h4>'+shrines.map(([x,z,n],j)=>row(s.visits.includes(j)?fast(n,x,z+2):btn('Markieren · '+n,()=>{s.waypoint=j;save();close()},'soft'))).join(''))+row(nav('Kampagne','campaign'),nav('Sammlung','legend'),s.zone==='temple'?nav('Tempel verlassen','leave'):''))
  }
- if(page==='shrine'){if(!s.visits.includes(i)){s.visits.push(i);s.xp+=10;r.essence+=3;save();sparkles()}return panel(shrines[i][2],card('Dieser Schrein ist jetzt ein Schnellreisepunkt. Die erste Entdeckung schenkt dir 10 XP und 3 Essenz.')+nav('Karte','atlas'))}
+ if(page==='shrine'){if(!s.visits.includes(i)){s.visits.push(i);checkForestKey(s);s.xp+=10;r.essence+=3;save();sparkles()}return panel(shrines[i][2],card('Dieser Schrein ist jetzt ein Schnellreisepunkt. Die erste Entdeckung schenkt dir 10 XP und 3 Essenz.')+nav('Karte','atlas'))}
  if(page==='seal'){
   if(s.seals.includes(i)){toast('Dieses Siegel leuchtet bereits.');return close()}
   return panel('Siegel des Waldes',card('Zuerst regt sich ein Blatt. Danach steigt der Mond auf. Zuletzt blitzt der erste Stern. Eins nach dem anderen antworten die Steine.')+btn(symbols[i]+' erwecken',()=>{if([0,2,1][s.seals.length]===i){s.seals.push(i);save();sparkles();toast('Siegel '+s.seals.length+' / 3')}else toast('Noch nicht. Suche das nächste Symbol.');close()}))
