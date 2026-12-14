@@ -1,5 +1,7 @@
+import {familyItems,familyBlueprints,familySets,milestoneItems} from './rpg-content.js'
 // All choices are deterministic. Old save files only need the original owned array.
 export const additions = {
+  ...familyItems, ...milestoneItems,
   thorn:['weapon','Wurzelzepter','Trägt das erste Blatt des Frühlings.','Schmiede',{vitality:17,power:3}],
   prism:['weapon','Spiegellinse','Ein geschliffener Kristall lenkt Sternenlicht.','Schmiede',{magicBonus:7,speed:5}],
   tempest:['armor','Windweste','Ihre Schließen summen in der Brise.','Schmiede',{speed:10,vitality:8}],
@@ -13,6 +15,7 @@ export const additions = {
 }
 
 export const blueprints = {
+  ...familyBlueprints,
   oak:[8,{ore:2,thread:1}], moon:[12,{crystal:3,thread:2}], flame:[14,{ore:4,herb:2}],
   sun:[15,{ore:4,thread:2}], frost:[15,{crystal:4,herb:2}], storm:[15,{thread:4,crystal:2}],
   fox:[12,{herb:3,ore:1}], moth:[12,{thread:3,herb:1}], wisp:[12,{crystal:3,herb:1}],
@@ -22,6 +25,7 @@ export const blueprints = {
 }
 
 export const sets = [
+  ...familySets,
   ['Hüter des Waldes',['oak','thorn'],{vitality:12}],
   ['Sturmreiter',['storm','tempest'],{speed:6,power:2}],
   ['Frostwacht',['moon','frost'],{armorBonus:1,magicBonus:3}],
@@ -37,10 +41,11 @@ export const activeSets = r => sets.filter(([,pieces]) =>
 export function quote(r,id) {
   if (!Object.hasOwn(blueprints,id) || r.owned.includes(id)) return null
   const [price, materials] = blueprints[id]
-  const cost = price - (r.skills.includes('craft') ? 2 : 0) - (r.class==='Artificer' ? 2 : 0)
-  const missing = Object.entries(materials).filter(([k,n])=>r.materials[k]<n)
-    .map(([k,n])=>[k,n-r.materials[k]])
-  return {cost,materials,missing,ready:missing.length===0 && cost<=r.essence}
+  const cost = Math.max(1,price - (r.skills.includes('craft') ? 2 : 0) - (r.class==='Artificer' ? 2 : 0))
+  const count=k=>Number.isSafeInteger(r.materials[k])&&r.materials[k]>=0?r.materials[k]:0
+  const missing = Object.entries(materials).filter(([k,n])=>count(k)<n)
+    .map(([k,n])=>[k,n-count(k)])
+  return {cost,materials,missing,ready:missing.length===0 && Number.isSafeInteger(r.essence) && cost<=r.essence}
 }
 
 export function craft(r,id) {
@@ -56,9 +61,14 @@ export function craft(r,id) {
 }
 
 export function claim(r,idx,entry,id) {
-  if (!entry || !entry[3].includes(id) || r.opened[idx] || r.treasure<entry[0]) return false
-  if (id.startsWith('+')) r.materials[id.slice(1)]+=3
+  if (!entry || !Number.isSafeInteger(idx) || idx<0 || !Number.isSafeInteger(r.treasure) || !entry[3].includes(id) || r.opened[idx] || r.treasure<entry[0]) return false
+  if (id.startsWith('+')) {
+    const key=id.slice(1), n=r.materials[key]
+    if (!Object.hasOwn(r.materials,key)||!Number.isSafeInteger(n)||n<0||!Number.isSafeInteger(n+3)) return false
+    r.materials[key]=n+3
+  }
   else if (r.owned.includes(id)) {
+    if (!Number.isSafeInteger(r.essence)||r.essence<0||!Number.isSafeInteger(r.essence+15)) return false
     r.essence+=15
     r.exchanged={...r.exchanged,[idx]:true}
   } else r.owned.push(id)

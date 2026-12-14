@@ -5,7 +5,7 @@ import {initRpg} from '../src/reality.js'
 import {initFauna,recruit,faunaPage} from '../src/fauna.js'
 import {activeBond,battle,creature,faunaPet,pactIds,species,travelBoost} from '../src/battle.js'
 import {creatureCatalog,newPactIds,optionalBossIds,habitatPool,habitatVariant,creaturePattern,fieldObservation} from '../src/creature-catalog.js'
-import {generateChunk,biomeAt} from '../src/wilds.js'
+import {generateChunk,biomeAt,biomes} from '../src/wilds.js'
 
 function load(s={history:[],xp:0}){
   initRpg(s);initFauna(s);return s
@@ -33,6 +33,7 @@ test('12 stable pacts and 3 optional bosses have valid, distinct registry entrie
     assert.ok(k.story&&k.place)
   }
   for(const id of optionalBossIds)assert.equal(recruit(load(),id),false)
+  for(const biome of biomes)assert.ok(habitatPool(biome.id).length,'missing habitat '+biome.id)
 })
 test('Every new ID is reachable via the current streamed slot contract, deterministically',()=>{
   const counts=new Map(),sample=new Map()

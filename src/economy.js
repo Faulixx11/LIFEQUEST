@@ -1,24 +1,28 @@
+import {progress} from './archive.js'
+import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems} from './rpg-content.js'
 // Trade prices are also the source of truth for the market's labels.
 // Crafted meals, tokens and water cannot be sold back to the merchant.
 export const goods={
+ ...regionalMaterials,...Object.fromEntries(Object.entries(provisions).map(([id,[name]])=>[id,[name]])),
  wood:['Holz',4],stone:['Stein',5],ore:['Sternenerz',10],thread:['Lichtfaden',10],
  crystal:['Runenkristall',10],herb:['Mondkraut',10],food:['Reisebrot',6],water:['Quellwasser'],
  stew:['Waldtopf'],silver:['Silber',14],gem:['Edelstein',20],frost:['Frostkristall',18],
  storm:['Sturmkristall',18],moon:['Mondstein',16],star:['Sternensplitter',24],
  token:['Talsiegel'],coins:['Gold'],essence:['Lebensessenz']
 }
-const initialPack={food:2,water:2,stew:0,silver:0,gem:0,frost:0,storm:0,moon:0,star:0,token:0}
+const initialPack={...Object.fromEntries([...Object.keys(regionalMaterials),...Object.keys(provisions)].map(id=>[id,0])),food:2,water:2,stew:0,silver:0,gem:0,frost:0,storm:0,moon:0,star:0,token:0}
 const initialVitals={food:100,water:100,temperature:20,buff:0}
 const artifacts={
+ ...extraArtifacts,
  heart:['Herz des Waldes',{essence:2,herb:1},'Halbiert den Verbrauch von Sättigung auf Reisen.'],
  eye:['Auge des Sturms',{storm:1,frost:1,silver:1},'Schützt vor zusätzlichem Verbrauch durch Hitze und Kälte.'],
  compass:['Kompass der Ewigkeit',{moon:1,gem:1,star:1},'Verrät die nächste verborgene Station am Ostweg.'],
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id)].map(id=>[id,false]))}})){
   const obj=s[key]??={}
-  if(typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
    const n=obj[id]??=base
    const valid=key==='artifacts'?typeof n==='boolean':key==='pack'?Number.isSafeInteger(n)&&n>=0:
@@ -36,7 +40,7 @@ function bag(s,id){
 export function gather(s,id){
  if(!Object.hasOwn(goods,id))return ''
  const b=bag(s,id)
- if(!Number.isSafeInteger(b[id]+1))return ''
+ if(!Number.isSafeInteger(b[id])||b[id]<0||!Number.isSafeInteger(b[id]+1))return ''
  b[id]++
  return goods[id][0]
 }
@@ -63,13 +67,14 @@ export function travel(s,meters,region){
  if(!Number.isFinite(meters)||meters<=0)return
  const v=s.survival
  v.temperature=Object.hasOwn(climate,region)?climate[region]:20
- const cold=v.temperature<0&&!s.artifacts.eye&&!['moon','lattice'].includes(s.rpg.armor)
- const hot=v.temperature>=35&&!s.artifacts.eye&&s.rpg.armor!=='tempest'
- v.food=Math.max(0,v.food-meters*(cold?2:1)/(s.artifacts.heart?32:16))
- v.water=Math.max(0,v.water-meters*(hot?2:1)/12)
+ const cold=v.temperature<0&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&!['moon','lattice'].includes(s.rpg.armor)
+ const hot=v.temperature>=35&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&s.rpg.armor!=='tempest'
+ v.food=Math.max(0,v.food-meters*(cold?2:1)/(s.artifacts.heart?32:16)*(s.artifacts.astral_cloak ? .8 : 1)*(s.artifacts.talent_trail1 ? .9 : 1))
+ v.water=Math.max(0,v.water-meters*(hot?2:1)/12*(s.artifacts.trail_lantern ? .8 : 1)*(s.artifacts.talent_trail2 ? .9 : 1))
  v.buff=Math.max(0,v.buff-meters)
 }
-const recipes={
+export const recipes={
+ ...regionalRecipes,
  cook:['Waldtopf kochen',{wood:1,food:1,herb:1},{stew:1}],
  bread:['Reisebrot backen',{wood:1,stone:1},{food:2}],
  rune:['Runen schleifen',{stone:2,wood:1},{crystal:2}],
@@ -78,37 +83,75 @@ const recipes={
  seal:['Talsiegel prägen',{silver:1,wood:2},{token:1}],
  parcel:['Talhandel',{token:1},{ore:1,herb:1}]
 }
-export function transact(s,action,id){
+export function marketRegion(s,region){
+ const current=Object.hasOwn(regionalMarkets,s.zone)?s.zone:'green'
+ return Object.hasOwn(regionalMarkets,region)&&(region===current||region==='green'||s.wilds?.visited?.includes(region)||(['coast','peak'].includes(region)&&s.journey?.[region]?.won))?region:current
+}
+export function regionalPrice(s,id,region){
+ const market=regionalMarkets[marketRegion(s,region)]
+ if(!market[1].includes(id)||!Object.hasOwn(goods,id)||!goods[id][1])return null
+ const discount=.15+(s.artifacts.artisan_seal ? .1 : 0)+(s.artifacts.talent_trade1 ? .05 : 0)+(s.artifacts.talent_trade2 ? .05 : 0)
+ return Math.max(Math.floor(goods[id][1]/2)+1,Math.ceil(goods[id][1]*(1-discount)))
+}
+const avatarLevel=s=>progress(Number.isFinite(s.xp)&&s.xp>=0?s.xp:0).level
+export function transact(s,action,id,region){
  const v=s.survival,a=s.artifacts
- let cost={},reward={},effect={}
+ let cost={},reward={},effect={},flag=null,gear=null
  if(action==='buy'||action==='sell'){
   const price=Object.hasOwn(goods,id)&&goods[id][1]
   if(!price)return false
   if(action==='buy'){cost={coins:price};reward={[id]:1}}
   else {cost={[id]:1};reward={coins:Math.floor(price/2)}}
+ }else if(action==='localBuy'){
+  const price=regionalPrice(s,id,region)
+  if(!price)return false
+  cost={coins:price};reward={[id]:1}
+ }else if(action==='commission'&&Object.hasOwn(regionalCommissions,id)){
+  if(s.rpg.owned.includes(id))return false
+  const [price,materials]=regionalCommissions[id]
+  cost={...materials,essence:Math.max(1,price-(s.rpg.class==='Artificer'?2:0)-(s.rpg.skills.includes('craft')?2:0))}
+  gear=id
+ }else if(action==='talent'&&Object.hasOwn(workshopTalents,id)){
+  const [,,level,price,dep]=workshopTalents[id]
+  flag='talent_'+id
+  if(a[flag]||avatarLevel(s)<level||(dep&&!a['talent_'+dep]))return false
+  cost={essence:price}
+ }else if(action==='chronicle'){
+  const chest=chronicleChests.find(([key])=>key===id)
+  if(!chest)return false
+  const [,level,points,,item,bonus]=chest
+  flag='cache_'+id
+  if(a[flag]||avatarLevel(s)<level||s.rpg.treasure<points||!Array.isArray(s.rpg.owned))return false
+  gear=s.rpg.owned.includes(item)?null:item
+  reward=gear?{...bonus}:{...bonus,essence:(bonus.essence||0)+15}
  }else if(action==='craft'&&Object.hasOwn(recipes,id)){
   if(id==='rune'&&!a.crown)return false
   ;[,cost,reward]=recipes[id]
+  if(id==='virtual_essence'&&a.talent_trade3)reward={essence:3}
  }else if(action==='restore'&&Object.hasOwn(artifacts,id)){
   if(a[id]||(id==='heart'&&!a.fragment))return false
-  cost=artifacts[id][1]
+  cost=artifacts[id][1];flag=id
  }else if(action==='rest'){
-  effect={food:Math.max(v.food,50),water:100,temperature:20}
-  reward.water=Math.max(0,3-s.pack.water)
+  effect={food:Math.max(v.food,a.talent_camp1?65:50),water:100,temperature:20}
+  reward.water=Math.max(0,(a.supply_case?5:3)+(a.talent_camp2?1:0)-s.pack.water)
  }else if(action==='inn'){
-  cost.coins=12
+  cost.coins=a.talent_camp3?8:12
   effect={food:100,water:100,temperature:20,buff:600}
- }else if(action==='use'&&['food','water','stew'].includes(id)){
+ }else if(action==='use'&&(['food','water','stew'].includes(id)||Object.hasOwn(provisions,id))){
   cost[id]=1
   if(id==='stew')effect={food:100,water:100,buff:600}
-  else effect[id]=Math.min(100,v[id]+50)
+  else if(Object.hasOwn(provisions,id)){
+   for(const [k,n] of Object.entries(provisions[id][1]))effect[k]=k==='buff'?Math.max(v.buff,n):Math.min(100,v[k]+n)
+  }else effect[id]=Math.min(100,v[id]+50)
  }else return false
  if(Object.keys(effect).length&&!Object.entries(effect).some(([k,n])=>v[k]!==n)&&!reward.water)return false
+ for(const [k,n] of Object.entries(cost))if(!Number.isSafeInteger(bag(s,k)[k])||bag(s,k)[k]<n)return false
  const changes=Object.entries({...cost,...reward}).map(([k])=>[bag(s,k),k,bag(s,k)[k]-(cost[k]||0)+(reward[k]||0)])
  if(changes.some(([,k,n])=>!Number.isSafeInteger(n)||n<0))return false
  for(const [b,k,n] of changes)b[k]=n
  Object.assign(v,effect)
- if(action==='restore')a[id]=true
+ if(flag)a[flag]=true
+ if(gear)s.rpg.owned.push(gear)
  return true
 }
 function hint(s){
@@ -119,7 +162,7 @@ function hint(s){
  if(!s.wilds?.open)return 'Folge dem Ostweg zur Barriere (98, 10).'
  return 'Hinter der Barriere liegt der Tempelzugang (118, 10).'
 }
-const pages={supplies:'Reisevorräte',market:'Talmarkt',camp:'Lagerfeuer',artifacts:'Artefakte'}
+const pages={supplies:'Reisevorräte',market:'Talmarkt',camp:'Lagerfeuer',artifacts:'Artefakte',chronicle:'RPG-Chronik'}
 const list=obj=>Object.entries(obj).filter(([id])=>Object.hasOwn(goods,id)).map(([id,n])=>n+' '+goods[id][0]).join(' · ')
 export function economyPage(page,arg,api){
  if(!Object.hasOwn(pages,page))return false
@@ -127,7 +170,7 @@ export function economyPage(page,arg,api){
  const v=s.survival
  function button(label,action,id){
   return btn(label,()=>{
-   if(!transact(s,action,id))return toast(['rest','use','inn'].includes(action)?'Vorrat fehlt oder Figur bereits versorgt.':'Dafür fehlen noch Ressourcen.')
+   if(!transact(s,action,id,page==='market'?arg:undefined))return toast(['rest','use','inn'].includes(action)?'Vorrat fehlt oder Figur bereits versorgt.':'Dafür fehlen noch Ressourcen.')
    save()
    go(page,arg,true)
    toast('✓ '+label)
@@ -137,21 +180,36 @@ export function economyPage(page,arg,api){
   '<p>Sättigung '+Math.ceil(v.food)+' % · Wasser '+Math.ceil(v.water)+' % · '+v.temperature+' °C</p>'+
   (v.buff>0?'<small>Waldkraft · noch '+Math.ceil(v.buff)+' m</small>':'')+
   row(...Object.entries(pages).filter(([id])=>id!==page).map(([id,label])=>nav(label,id))),'accent')
- if(page==='supplies'||page==='camp'){
+ if(page==='chronicle'){
+  html+=card('<h3>Stufe '+avatarLevel(s)+' · '+s.rpg.treasure+' Schatzpunkte</h3><p>Die Chronik hat keine Fristen. Schatzpunkte werden nicht ausgegeben. Jede Truhe enthält feste Beute.</p>'+row(nav('Ausrüstung','gear'),nav('Klassen','gear','class'),nav('Kampftalente','skills'),nav('Runenschmiede','forge')))
+  for(const [id,level,points,name,item,bonus] of chronicleChests){
+   const done=s.artifacts['cache_'+id],ready=avatarLevel(s)>=level&&s.rpg.treasure>=points
+   html+=card('<h4>'+name+'</h4><p>'+milestoneItems[item][1]+' · '+list(bonus)+'</p><small>Stufe '+level+' · '+points+' Schatzpunkte</small>'+ (done?'<p>✓ Erhalten</p>':ready?button('Garantierte Beute erhalten','chronicle',id):'<p>Noch nicht freigeschaltet</p>'))
+  }
+  html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
+  for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
+   const done=s.artifacts['talent_'+id],ready=avatarLevel(s)>=level&&s.rpg.essence>=price&&(!dep||s.artifacts['talent_'+dep])
+   html+=card('<small>'+branch+' · Stufe '+level+' · '+price+' Essenz</small><h4>'+name+'</h4><p>'+desc+'</p>'+(dep?'<small>Voraussetzung: '+workshopTalents[dep][0]+'</small>':'')+(done?'<p>✓ Aktiv</p>':ready?button('Talent lernen','talent',id):'<p>Noch nicht verfügbar</p>'))
+  }
+ }else if(page==='supplies'||page==='camp'){
   html+=card('<h3>Unterwegs</h3><p>Nur deine Spielfigur verbraucht Vorräte beim Gehen. Bei leerem Vorrat erholt sich die Ausdauer langsamer. Eine Rast ist immer möglich.</p>'+
-   '<small>Brot oder Wasser geben je 50 Punkte. Waldtopf füllt beides auf und stärkt die Ausdauerregeneration auf 600 m.</small>'+
-   row(...['food','water','stew'].map(id=>button(goods[id][0]+' × '+s.pack[id],'use',id))))
+   '<small>Brot oder Wasser geben je 50 Punkte. Waldtopf füllt beides auf und stärkt die Ausdauerregeneration auf 600 m. Mondtee: +75 Wasser, Sternensaft: +100 Wasser, Kräuterrolle: +75 Sättigung, Reisepaket: +100 beides (jeweils maximal 100).</small>'+
+   row(...['food','water','stew',...Object.keys(provisions)].map(id=>button(goods[id][0]+' × '+s.pack[id],'use',id))))
   if(page==='camp'){
-   html+=card('<h3>Am Feuer</h3><p>Raste kostenfrei, um die Sättigung auf mindestens 50 zu bringen und Wasser sowie drei Flaschen aufzufüllen. Im Gasthaus erhältst du volle Vorratswerte und Waldkraft.</p>'+
-    row(button('Rasten & auffüllen','rest'),button('Gasthaus · 12 Gold','inn')))
+   html+=card('<h3>Am Feuer</h3><p>Raste kostenfrei: Sättigung und Wasser werden ergänzt. Artefakte und Werkstatttalente verbessern die Rast. Im Gasthaus erhältst du volle Vorratswerte und Waldkraft.</p>'+
+    row(button('Rasten & auffüllen','rest'),button('Gasthaus · '+(s.artifacts.talent_camp3?8:12)+' Gold','inn'),nav('Regionaler Markt','market',arg)))
    for(const [id,[name,cost,reward]] of Object.entries(recipes)){
     if(id==='rune'&&!s.artifacts.crown)continue
-    html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(reward)+'</p>'+button(name,'craft',id))
+    const result=id==='virtual_essence'&&s.artifacts.talent_trade3?{essence:3}:reward
+    html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(result)+'</p>'+button(name,'craft',id))
    }
   }else html+=card('<h3>Im Gepäck</h3><p>'+list({wood:s.wood,stone:s.stone,...s.rpg.materials,...s.pack})+'</p>'+
    '<small>Bei Frost schützen Mondstahl-Rüstung oder Kristallmantel, bei Hitze die Windweste. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
  }else if(page==='market'){
-  html+='<p>Feste Preise in Gold. Talsiegel lassen sich am Feuer gegen Sternenerz und Mondkraut tauschen.</p>'
+  const region=marketRegion(s,arg),[merchant,stock]=regionalMarkets[region]
+  html+=card('<h3>'+merchant+'</h3><p>Regionale Spezialitäten zu festen Preisen. Erkunden oder freigeschaltete Reiseorte besuchen, um weitere Händler kennenzulernen.</p>'+row(...Object.entries(regionalMarkets).filter(([id])=>marketRegion(s,id)===id).map(([id,[name]])=>nav(name,'market',id))))
+  for(const id of stock)html+=card('<b>'+goods[id][0]+' × '+bag(s,id)[id]+'</b>'+button('Regional kaufen · '+regionalPrice(s,id,region),'localBuy',id))
+  html+='<p>Allgemeiner Markt: feste Goldpreise. Verkauf immer unter dem niedrigsten Einkaufspreis. Talsiegel lassen sich am Feuer tauschen.</p>'
   for(const [id,[name,price]] of Object.entries(goods))if(price)
    html+=card('<b>'+name+' × '+bag(s,id)[id]+'</b>'+row(button('Kaufen · '+price,'buy',id),button('Verkaufen · '+Math.floor(price/2),'sell',id)))
  }else{
