@@ -1,4 +1,5 @@
 import { sealPuzzle } from './seal-puzzle.js'
+import {maps,normalizeResearch,researchPage} from './chapter-research.js'
 // Persistent chapter state is independent of the scene and of repeat encounters.
 export const chapters = [
   {
@@ -126,6 +127,7 @@ export function initJourney(s) {
       won: raw?.won === true,
       key: raw?.key === true,
       secret: raw?.secret === true,
+      ...(maps[c.id]?{research:normalizeResearch(c.id,raw?.research)}:{})
     }
   }
   const c = chapterAt(s.zone)
@@ -213,6 +215,7 @@ export function journeyPage(page, arg, api, travel) {
         c.npc + ' · ' + c.role,
         card(j.won ? c.ending : c.story) +
           card(c.route) +
+          (j.met && !dungeon && maps[c.id] ? nav('Kartenforschung · '+maps[c.id].title,'chapterResearch') : '') +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
             j.met = true
             save()
@@ -220,7 +223,11 @@ export function journeyPage(page, arg, api, travel) {
           }),
       )
       break
+    case 'chapterResearch':
+      if(!dungeon && j.met && available(s,c) && maps[c.id])return researchPage(c,api)
+      return false
     case 'landmark':
+      if(dungeon || !available(s,c) || !Number.isInteger(arg) || arg<0 || arg>=c.landmarks.length)return false
       if (!j.sites.includes(arg)) {
         j.sites.push(arg)
         save()
@@ -234,6 +241,7 @@ export function journeyPage(page, arg, api, travel) {
       if (dungeon && j.key) sealPuzzle(c, j, arg, api)
       break
     case 'chapterSecret':
+      if(!dungeon || !j.key || !available(s,c))return false
       if (!j.secret) {
         j.secret = true
         s.rpg.materials.crystal += 3
