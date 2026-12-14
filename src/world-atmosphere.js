@@ -29,7 +29,7 @@ const col=n=>new T.Color(n)
 export function regionAtmosphere(id){return (profiles[id]??defaults).slice()}
 export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,initialHour=12,automatic=false,manual='Tag',biomeAt}){
  const tint=col(defaults[0]),ground=col(defaults[3])
- let density=1,light=1,lastRegion=null
+ let density=1,light=1,lastRegion=null,origin=null
  const state={hour:initialHour,day:1,dusk:0,region:'green'}
  const targets=new Map()
  function target(id){
@@ -41,7 +41,8 @@ export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,
   const k=lastRegion===null?1:1-exp(-max(0,dt)*1.8)
   lastRegion=id;tint.lerp(p.fog,k);ground.lerp(p.ground,k)
   density=mix(density,p.density,k);light=mix(light,p.light,k)
-  const d=daylight(t,initialHour,automatic,manual),rain=weather==='Regen',snow=weather==='Schnee'
+  origin??=t
+  const d=daylight(max(0,t-origin),initialHour,automatic,manual),rain=weather==='Regen',snow=weather==='Schnee'
   Object.assign(state,{hour:d.hour,day:d.day,dusk:d.dusk,region:id})
   const haze=scene.fog.color
   haze.copy(tint).lerp(col(0x354e79),1-d.day).lerp(col(0xefb49c),d.dusk*.72)
