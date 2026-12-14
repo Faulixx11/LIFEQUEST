@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createWorldEmitterResolver,fieldAudioListener} from '../src/audio/world-emitters.js'
+import {createWorldEmitterResolver,fieldAudioListener,createWorldAudioBridge} from '../src/audio/world-emitters.js'
 import {chapterHubs} from '../src/world-hubs.js'
 import {landscape,generateChunk,biomeAt} from '../src/wilds.js'
 import {waterLevel} from '../src/world-atlas.js'
@@ -118,4 +118,67 @@ test('existing generated atlas terrain and settlement data feed the resolver dir
  assert.equal(kinds(inland,'water').length,0,'flat dry test village')
  const legacy=resolver.resolve({map:{height:()=>4},zone:'peak',listener:player(0,0)})
  assert.deepEqual(kinds(legacy,'settlement').map(p=>[p.x,p.z]).sort(),[[-8,11],[7,10],[11,2],[-10,-2]].sort())
+})
+
+function fakeBridgeRuntime(){
+ const calls=[]
+ return {calls,runtime:{
+  setScene(scene){calls.push(['scene',scene])},
+  updateWorld(listener,emitters){calls.push(['world',listener,emitters]);return true},
+  pauseScene(){calls.push(['pause'])}
+ }}
+}
+
+test('world bridge throttles the expensive resolver and handles restarted scene clocks',()=>{
+ const {calls,runtime}=fakeBridgeRuntime()
+ let resolutions=0
+ const resolver={resolve(){resolutions++;return []},reset(){}}
+ const bridge=createWorldAudioBridge(runtime,{resolver})
+ const input={map:atlas(),zone:'green',player:player(0,0),biomeAt:()=>({id:'green'}),elapsed:0}
+ for(let i=0;i<60;i++)bridge.frame({...input,elapsed:i/60})
+ assert.equal(resolutions,10)
+ assert.equal(calls.filter(c=>c[0]==='scene').length,1)
+ assert.equal(calls.filter(c=>c[0]==='world').length,10)
+ assert.equal(bridge.frame(input),true)
+ assert.equal(resolutions,11)
+})
+
+test('world bridge chooses authored Eldoria music over the underlying ruins biome',()=>{
+ const {calls,runtime}=fakeBridgeRuntime(),bridge=createWorldAudioBridge(runtime)
+ const hub=chapterHubs.find(h=>h.id==='eldoria')
+ const map=atlas()
+ bridge.frame({map,zone:'green',player:hub,biomeAt:()=>({id:'ruins',shape:'ruin',relief:6}),elapsed:0,mood:'wonder'})
+ assert.deepEqual(calls[0],['scene',{region:'eldoria',mood:'wonder'}])
+ bridge.frame({map,zone:'green',player:{x:hub.x+40,z:hub.z},biomeAt:()=>({id:'ruins'}),elapsed:.2})
+ assert.deepEqual(calls.filter(c=>c[0]==='scene').at(-1),['scene',{region:'ruins',mood:undefined}])
+ assert.equal(calls.filter(c=>c[0]==='pause').length,0)
+})
+
+test('world bridge pauses on map replacement, excludes dungeons and avoids terrain work when muted',()=>{
+ const {calls,runtime}=fakeBridgeRuntime()
+ let resolutions=0
+ const resolver={resolve(){resolutions++;return []},reset(){}}
+ const bridge=createWorldAudioBridge(runtime,{resolver})
+ const map=atlas(),playerAt=player(0,0)
+ bridge.frame({map,zone:'green',player:playerAt,elapsed:0,ambience:0})
+ assert.equal(resolutions,0)
+ bridge.frame({map,zone:'green',player:playerAt,elapsed:.1,ambience:100})
+ assert.equal(resolutions,1)
+ const temple={height:()=>0}
+ bridge.frame({map:temple,zone:'temple',player:playerAt,elapsed:.11})
+ bridge.frame({map:temple,zone:'temple',player:playerAt,elapsed:.3})
+ assert.equal(resolutions,1)
+ assert.deepEqual(calls.slice(-2),[['pause'],['scene',{region:'temple',mood:undefined}]])
+ bridge.pause();bridge.pause()
+ assert.equal(calls.filter(c=>c[0]==='pause').length,2)
+})
+
+test('world bridge rejects invalid frame and releases previous scene only once',()=>{
+ const {calls,runtime}=fakeBridgeRuntime(),bridge=createWorldAudioBridge(runtime)
+ const map=atlas(),zone='green'
+ bridge.frame({map,zone,player:player(0,0),elapsed:0})
+ assert.equal(bridge.frame({map,zone,player:player(NaN,0),elapsed:1}),false)
+ assert.equal(bridge.frame(),false)
+ assert.equal(calls.filter(c=>c[0]==='pause').length,1)
+ assert.throws(()=>createWorldAudioBridge({}),TypeError)
 })

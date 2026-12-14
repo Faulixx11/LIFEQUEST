@@ -28,7 +28,7 @@ export function fieldAudioListener(player, cameraYaw=0) {
   } : null
 }
 
-function outdoorMode(map, zone) {
+export function worldAudioMode(map, zone) {
   if(DUNGEONS.has(zone))return null
   if(typeof map?.stream==='function')return 'atlas'
   return LEGACY.has(zone)?zone:null
@@ -128,7 +128,7 @@ export function createWorldEmitterResolver() {
   let cache=null
   return Object.freeze({
     resolve({map,zone,listener,seed=86603,weather='Sonne',biomeAt}={}) {
-      const mode=outdoorMode(map,zone)
+      const mode=worldAudioMode(map,zone)
       if(!mode||!finitePoint(listener)||typeof map?.height!=='function'){
         cache=null
         return []
@@ -146,5 +146,47 @@ export function createWorldEmitterResolver() {
       return KINDS.flatMap(kind=>nearest(adjusted,listener,kind))
     },
     reset(){cache=null}
+  })
+}
+
+// Field-to-runtime bridge: prevents terrain resolution on every animation frame.
+// The runtime owns Web Audio, user gestures and persisted volume settings.
+// The field supplies its existing elapsed seconds, map and current camera yaw.
+export function createWorldAudioBridge(runtime,{resolver=createWorldEmitterResolver()}={}) {
+  if(!runtime||['setScene','updateWorld','pauseScene'].some(k=>typeof runtime[k]!=='function'))
+    throw new TypeError('Audio runtime contract required')
+  let currentMap=null,currentZone=null,lastRegion=null,lastMood=null,lastTime=-Infinity
+  function pause() {
+    if(currentMap!==null)runtime.pauseScene()
+    resolver.reset()
+    currentMap=null;currentZone=null;lastRegion=null;lastMood=null;lastTime=-Infinity
+  }
+  return Object.freeze({
+    frame({map,zone,player,yaw=0,seed=86603,weather='Sonne',biomeAt,elapsed,mood,ambience=100}={}) {
+      const listener=fieldAudioListener(player,yaw)
+      if(!map||!listener||typeof zone!=='string'||!Number.isFinite(elapsed)){
+        pause();return false
+      }
+      if(map!==currentMap||zone!==currentZone){
+        pause()
+        currentMap=map;currentZone=zone
+      }
+      // A restarted scene clock is treated as a fresh sample, not a long lockout.
+      if(elapsed>=lastTime&&elapsed-lastTime<.1-1e-8)return false
+      lastTime=elapsed
+      const mode=worldAudioMode(map,zone)
+      const regional=mode==='atlas'?(chapterHubAt(listener.x,listener.z)?.id??
+        biomeAt?.(listener.x,listener.z,seed)?.id??zone):zone
+      if(regional!==lastRegion||mood!==lastMood){
+        runtime.setScene({region:regional,mood})
+        lastRegion=regional;lastMood=mood
+      }
+      // Dungeons keep their own score; no outdoor sources in a local temple.
+      if(!mode)return false
+      const emitters=Number.isFinite(ambience)&&ambience>0?
+        resolver.resolve({map,zone,listener,seed,weather,biomeAt}):[]
+      return runtime.updateWorld(listener,emitters)
+    },
+    pause
   })
 }
