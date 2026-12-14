@@ -12,7 +12,7 @@ import {orvynTechnique} from '../src/orvyn.js'
 
 const noop=()=>{}
 function initialize(s){initRpg(s);initWilds(s);initEconomy(s);initFauna(s);initJourney(s);initGrand(s)}
-test('Combined campaign, RPG and gameplay: regional 3D interactions, all nine seals, guardian victories and reload',()=>{
+test('Combined campaign, RPG and gameplay: regional 3D interactions, continuous dungeon walks, all nine seals, guardian victories and reload',()=>{
  const inserted=!chapters.includes(eldoriaChapter);if(inserted)chapters.push(eldoriaChapter)
  let trip
  const oldGlobals=Object.fromEntries(['innerWidth','innerHeight','devicePixelRatio','document'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]))
@@ -47,6 +47,44 @@ test('Combined campaign, RPG and gameplay: regional 3D interactions, all nine se
    assert.equal(page,expected,s.zone+': '+x+','+z+' at '+trip.position().toArray())
    if(argExpected!==undefined)assert.equal(arg,argExpected)
   }
+  function walkTo(x,z){
+   // The field's actual joystick, movement substeps, collision and terrain
+   // are exercised. No position assignment or warp is used inside dungeons.
+   for(let n=0;n<600;n++){
+    const p=trip.position(),dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz)
+    if(d<.17){trip.joy(0,0);return}
+    const scale=Math.min(1,d/.55)/d
+    trip.joy(dx*scale,dz*scale);trip.tick(.04)
+   }
+   trip.joy(0,0);assert.fail(s.zone+' walk blocked at '+trip.position().toArray()+' -> '+x+','+z)
+  }
+  function walkRoute(points){for(const [x,z] of points)walkTo(x,z)}
+  const dungeonRoutes={
+   coast:{
+    seals:[
+     [[-3.3,15],[-3.3,7.5],[0,7.5]],
+     [[5,7.5],[5,9.5]],
+     [[5,7.5],[-5,7.5],[-5,9.5]]
+    ],
+    arena:[[-5,7.5],[1.5,7.5],[1.5,3.5],[0,3.5],[0,-13]]
+   },
+   peak:{
+    seals:[
+     [[0,12.5],[5,12.5]],
+     [[-5,12.5]],
+     [[0,12.5],[0,7.5]]
+    ],
+    arena:[[1.5,7.5],[1.5,-3.5],[-4.5,-3.5],[-4.5,-9.5],[0,-9.5],[0,-13]]
+   },
+   eldoria:{
+    seals:[
+     [[0,7.5]],
+     [[5,7.5],[5,9.5]],
+     [[5,7.5],[-5,7.5],[-5,9.5]]
+    ],
+    arena:[[-5,7.5],[1.5,7.5],[1.5,3.5],[0,3.5],[0,-13]]
+   }
+  }
   createField();trip.start('green',0,12)
   for(const c of chapters){
    go('regions');click('Reisen · '+c.name);assert.equal(s.zone,c.id)
@@ -57,15 +95,15 @@ test('Combined campaign, RPG and gameplay: regional 3D interactions, all nine se
    assert.deepEqual(s.journey[c.id].sites,[0,1])
    approach(0,-16,'chapterPortal');click(c.hall+' betreten');assert.equal(s.zone,c.dungeon)
    for(const [stage,i] of c.order.entries()){
-    const x=[-5,0,5][i],z=i===1?7.5:12.5
-    approach(x,z,'chapterSeal',i)
+    walkRoute(dungeonRoutes[c.id].seals[stage]);trip.interact()
+    assert.equal(page,'chapterSeal',c.id+' seal '+i);assert.equal(arg,i)
     while(!sealState(c.id,stage,s.journey[c.id].setting).ready){
      const h=sealHint(c.id,stage,s.journey[c.id].setting);assert.ok(h);click(h.label)
     }
     click('Siegel erwecken')
    }
    assert.deepEqual(s.journey[c.id].solved,c.order)
-   trip.tick(.05);trip.warp(0,-13)
+   walkRoute(dungeonRoutes[c.id].arena)
    let phase=0,wait=0
    for(let i=0;i<2400&&!s.journey[c.id].won;i++){
     const target=overlay?.state?.target
