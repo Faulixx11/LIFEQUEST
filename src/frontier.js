@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { ring, gem, part } from './traveler.js'
+import {regionAnchors} from './world-atlas.js'
 
 const { sin, cos, PI, abs } = Math
 // Every settlement shares the same routes. Keep the central trail clear for
@@ -46,6 +47,10 @@ export function frontier({ scene, block, low, chapter }) {
     return h + 0.12 * sin(x * 0.67) * cos(z * 0.51) + Math.min(0, 22 - r) * (high ? 3 : 0.6)
   }
   const inside = (x, z) => radius(x, z) < 21.8
+  // Reserve gameplay locations from procedural scenery, independent of quality.
+  const reserved=[[0,12],[-2,7],[0,-18],[12,4],[-12,-8],
+    ...(chapter.landmarks??[]).map(([x,z])=>[x,z]),...(chapter.foes??[]).map(([,x,z])=>[x,z])]
+  const clear=(x,z,r=2)=>reserved.every(([a,b])=>Math.hypot(x-a,z-b)>r)
   const surface = new T.PlaneGeometry(64, 64, 96, 96)
   surface.rotateX(-PI / 2)
   const pos = surface.attributes.position,
@@ -93,7 +98,7 @@ export function frontier({ scene, block, low, chapter }) {
   for (let i = 0; i < 180; i++) {
     const x = rand() * 38 - 19,
       z = rand() * 42 - 21
-    if (abs(x) < 5 || !inside(x, z) || abs(z - 6) < 2 || abs(z + 9) < 2) continue
+    if (abs(x) < 5 || !inside(x, z) || abs(z - 6) < 2 || abs(z + 9) < 2 || !clear(x,z,2.5)) continue
     const y = height(x, z)
     if (i % 5 === 0) {
       add('rock', cliff, x, y, z, 1.1, 0.9, 0.82)
@@ -233,6 +238,8 @@ export function frontier({ scene, block, low, chapter }) {
   return {
     inside,
     height,
+    // Coordinate adapter metadata; scene transitions are owned by INTEGRATION.
+    worldAnchor:regionAnchors[chapter.id],
     update(t, dt) {
       gate.rotation.z = t * 0.22
       water.position.y = -0.67 + (high ? -7.33 : 0.08 * sin(t * 1.8))
