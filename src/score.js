@@ -9,14 +9,41 @@ const themes = {
  coast:[65,72,74,77,76,72,69,67], peak:[59,66,71,78,73,71,66,62],
  temple:[57,64,60,67,64,59,57,52], tide:[53,60,63,68,67,60,58,56],
  storm:[50,57,62,65,69,65,60,57],
- eldoria:[60,67,71,76,74,71,67,64], mirror:[64,71,76,79,78,76,71,67]
+ eldoria:[60,67,71,76,74,71,67,64], mirror:[64,71,76,79,78,76,71,67],
+ Copperwood:[57,64,69,72,76,72,67,64], Mistfen:[55,62,65,69,67,65,60,62],
+ 'Amber Dunes':[62,65,69,73,74,69,65,64], 'Obsidian Reach':[48,55,60,63,67,63,58,55],
+ 'Violet Heath':[65,69,74,77,81,77,74,72], 'Ivory Karst':[60,67,72,76,79,74,72,67],
+ 'Ember Grove':[57,60,64,69,72,69,65,64], 'Glass Glacier':[69,76,81,84,86,81,79,76],
+ Petalvale:[72,76,79,83,84,79,77,76], Windsteppe:[55,62,67,71,74,71,69,62]
 }
 const activeScores=new WeakMap()
 const level=value=>Number.isFinite(value)?Math.min(100,Math.max(0,value))/100:0
 const ownTheme=key=>Object.hasOwn(themes,key)
-export function scoreTheme(state){
- const name=state.wilds?.currentName
- return state.zone==='green'&&ownTheme(name)?name:ownTheme(state.zone)?state.zone:'green'
+const regionNames=Object.freeze({
+ green:'green',Greenhaven:'green',emerald:'Emerald Highlands',crystal:'Crystal Valley',
+ frost:'Frostlands',shadow:'Shadowwood',moon:'Moonlight Forest',sun:'Sunreach',
+ plains:'Golden Plains',ruins:'Eternal Ruins',dragon:'Dragon Isles',astral:'Astral Realm',
+ coast:'coast','Silver Coast':'coast',peak:'peak',Stormpeak:'peak',redwood:'Copperwood',
+ marsh:'Mistfen',dunes:'Amber Dunes',basalt:'Obsidian Reach',lavender:'Violet Heath',
+ karst:'Ivory Karst',autumn:'Ember Grove',glacier:'Glass Glacier',blossom:'Petalvale',
+ steppe:'Windsteppe',Eldoria:'eldoria'
+})
+const regionTheme=name=>Object.hasOwn(regionNames,name)?regionNames[name]:ownTheme(name)?name:null
+export function scoreTheme(state,region){
+ return state.zone==='green'?(regionTheme(region)??regionTheme(state.wilds?.currentName)??'green'):regionTheme(state.zone)??'green'
+}
+const moods=Object.freeze({
+ travel:{transpose:0,volume:1,bass:4,rest:0,texture:'sine'},
+ quiet:{transpose:-12,volume:.68,bass:8,rest:2,texture:'sine'},
+ wonder:{transpose:0,volume:.85,bass:4,rest:0,texture:'triangle'},
+ shelter:{transpose:0,volume:.65,bass:8,rest:4,texture:'sine'}
+})
+export function scoreMood(state,override,hour=new Date().getHours()){
+ if(Object.hasOwn(moods,override))return override
+ const time=state.time==='Auto'?(hour>=21||hour<6?'Nacht':hour>=18||hour<8?'Abend':'Tag'):state.time
+ if(time==='Nacht'||time==='Abend')return 'quiet'
+ if(state.weather==='Regen'||state.weather==='Schnee')return 'shelter'
+ return 'travel'
 }
 
 // Independent music and ambience buses preserve the existing 0–100 save settings.
@@ -31,7 +58,7 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
  const noise=ctx.createBuffer(1,Math.max(1,Math.floor(ctx.sampleRate*3)),ctx.sampleRate)
  const samples=noise.getChannelData(0)
  for(let i=0;i<samples.length;i++)samples[i]=random()*2-1
- let timer=null,wind=null,step=0,region=null,disposed=false
+ let timer=null,wind=null,step=0,region=null,disposed=false,scene=null
  const voices=new Set()
  const disconnect=node=>{try{node.disconnect()}catch{}}
  const stop=(node,when)=>{try{node.stop(when)}catch{}}
@@ -81,19 +108,22 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
   if(!canPlay()){pause();return}
   const now=ctx.currentTime
   const rain=s.weather==='Regen'
-  const next=scoreTheme(s)
+  const context=scene?.zone===s.zone?scene:null
+  const next=scoreTheme(s,context?.region)
+  const mood=moods[scoreMood(s,context?.mood)]
   if(next!==region){region=next;step=0}
   bus(music.gain,level(s.music),now)
-  bus(air.gain,level(s.ambience)*.15,now)
+  bus(air.gain,level(s.ambience)*(context?.spatialAmbience?.04:.15),now)
   if(level(s.ambience)>0)startWind()
   else stopWind(now)
   tone.frequency.setTargetAtTime((rain?1900:s.zone==='coast'?920:s.zone==='peak'?640:420)+120*Math.cos(step*.5),now,.45)
   const melody=themes[region]
   if(level(s.music)>0){
-   // Previous notes decay naturally across scene changes. Every fourth beat adds a soft lower voice.
-   note(melody[step%melody.length],.07,now,step%4===3?1.35:2.6)
-   if(step%4===0)note(melody[0]-12,.045,now,3.1)
-   if(step%8===4)note(melody[2]-12,.025,now,2.1,'triangle')
+   // Moods change orchestration at the next beat without resetting the regional melody.
+   if(!mood.rest||step%mood.rest!==mood.rest-1)
+    note(melody[step%melody.length]+mood.transpose,.07*mood.volume,now,step%4===3?1.35:2.6,mood.texture)
+   if(step%mood.bass===0)note(melody[0]-12,.045*mood.volume,now,3.1)
+   if(step%8===4&&mood.rest===0)note(melody[2]-12,.025*mood.volume,now,2.1,'triangle')
   }
   step++
  }
@@ -104,6 +134,12 @@ export function score(ctx,s,{visibility=globalThis.document,clock=globalThis,ran
   timer=clock.setInterval(tick,820)
  }
  const controller={
+  // Transient only: integration passes active biome ID/name, optional mood and whether
+  // spatial ambience is active. Call on scene updates, never persist this object.
+  setScene({region,mood,spatialAmbience=false}={}){
+   if(disposed)return
+   scene={zone:s.zone,region:regionTheme(region),mood:Object.hasOwn(moods,mood)?mood:null,spatialAmbience:spatialAmbience===true}
+  },
   dispose(){
    if(disposed)return
    disposed=true

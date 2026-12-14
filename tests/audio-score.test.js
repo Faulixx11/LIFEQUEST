@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {score,scoreTheme} from '../src/score.js'
+import {score,scoreTheme,scoreMood} from '../src/score.js'
 
 class Events {
  listeners=new Map()
@@ -112,4 +112,47 @@ test('dispose disconnects voices and buses, removes listeners and permits restar
  assert.ok(h.ctx.oscillators.every(o=>o.disconnected))
  assert.notEqual(score(h.ctx,h.state,h.options),a)
  score(h.ctx,h.state,h.options).dispose()
+})
+
+test('all atlas biome IDs and display names select distinct regional motifs',()=>{
+ const pairs=[['green','Greenhaven'],['emerald','Emerald Highlands'],['crystal','Crystal Valley'],['frost','Frostlands'],['shadow','Shadowwood'],['moon','Moonlight Forest'],['sun','Sunreach'],['plains','Golden Plains'],['ruins','Eternal Ruins'],['dragon','Dragon Isles'],['astral','Astral Realm'],['coast','Silver Coast'],['peak','Stormpeak'],['redwood','Copperwood'],['marsh','Mistfen'],['dunes','Amber Dunes'],['basalt','Obsidian Reach'],['lavender','Violet Heath'],['karst','Ivory Karst'],['autumn','Ember Grove'],['glacier','Glass Glacier'],['blossom','Petalvale'],['steppe','Windsteppe']]
+ const h=harness(),a=score(h.ctx,h.state,h.options)
+ const names=new Set()
+ for(const [id,name] of pairs){
+  const key=scoreTheme(h.state,id)
+  assert.equal(scoreTheme(h.state,name),key)
+  names.add(key)
+ }
+ assert.equal(names.size,23)
+ a.dispose()
+})
+test('automatic mood follows game time and weather; explicit mood wins',()=>{
+ assert.equal(scoreMood({time:'Auto'},null,22),'quiet')
+ assert.equal(scoreMood({time:'Auto'},null,12),'travel')
+ assert.equal(scoreMood({time:'Tag',weather:'Regen'}),'shelter')
+ assert.equal(scoreMood({time:'Nacht',weather:'Schnee'}),'quiet')
+ assert.equal(scoreMood({time:'Nacht'},'wonder'),'wonder')
+ assert.equal(scoreMood({time:'Tag'},'constructor'),'travel')
+})
+test('scene contract selects real atlas ID and balances spatial wind without save changes',()=>{
+ const h=harness()
+ const a=score(h.ctx,h.state,h.options)
+ const before=JSON.stringify(h.state)
+ a.setScene({region:'glacier',mood:'wonder',spatialAmbience:true});h.tick()
+ assert.equal(h.ctx.oscillators[2].frequency.value,440*2**((69-69)/12))
+ assert.equal(h.ctx.oscillators[2].type,'triangle')
+ assert.ok(Math.abs(h.ctx.gains[1].gain.value-.016)<1e-10)
+ assert.equal(JSON.stringify(h.state),before)
+ h.state.zone='temple';h.tick()
+ assert.equal(h.ctx.oscillators[4].frequency.value,440*2**((57-69)/12))
+ assert.equal(h.ctx.gains[1].gain.value,.06)
+ a.dispose()
+})
+test('night mood changes the audible register, and leaves room for silence',()=>{
+ const h=harness({zone:'green',music:50,ambience:40,time:'Nacht'})
+ const a=score(h.ctx,h.state,h.options)
+ assert.equal(h.ctx.oscillators[0].frequency.value,440*2**((50-69)/12))
+ const count=h.ctx.oscillators.length;h.tick()
+ assert.equal(h.ctx.oscillators.length,count)
+ a.dispose()
 })
