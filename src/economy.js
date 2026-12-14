@@ -1,3 +1,4 @@
+import {marketFlags,supplyStatus,resourceSources,forestKeyReady,unlockForestKey} from './rpg-supply.js'
 import {progress} from './archive.js'
 import {surveys,surveyed,surveyHint} from './rpg-surveys.js'
 import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems,discoveryContracts} from './rpg-content.js'
@@ -21,7 +22,7 @@ const artifacts={
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id)].map(id=>[id,false]))}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id),...marketFlags].map(id=>[id,false]))}})){
   const obj=s[key]??={}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
@@ -31,6 +32,7 @@ export function initEconomy(s){
    if(!valid)throw Error('Ungültige Reisedaten')
   }
  }
+ unlockForestKey(s)
 }
 function bag(s,id){
  if(Object.hasOwn(initialPack,id))return s.pack
@@ -43,12 +45,13 @@ export function gather(s,id){
  const b=bag(s,id)
  if(!Number.isSafeInteger(b[id])||b[id]<0||!Number.isSafeInteger(b[id]+1))return ''
  b[id]++
+ unlockForestKey(s)
  return goods[id][0]
 }
 export function fragment(s){
  if(s.wilds)s.wilds.fragment=true
  s.artifacts.fragment=true
- return 'Herzsplitter von Sylvar'
+ return 'Herzsplitter von Sylvar'+(unlockForestKey(s)?' · Waldschlüssel erhalten':'')
 }
 const gifts={
  Lernen:'star',Sprachen:'moon',Musik:'storm',Kreativität:'gem',Entdeckung:'token',
@@ -100,14 +103,16 @@ const avatarLevel=s=>progress(Number.isFinite(s.xp)&&s.xp>=0?s.xp:0).level
 export function transact(s,action,id,region){
  const v=s.survival,a=s.artifacts
  let cost={},reward={},effect={},flag=null,gear=null,xp=0,treasure=0
+ if(action==='forestKey')return unlockForestKey(s)
  if(action==='buy'||action==='sell'){
   const price=Object.hasOwn(goods,id)&&goods[id][1]
   if(!price)return false
   if(action==='buy'){cost={coins:price};reward={[id]:1}}
   else {cost={[id]:1};reward={coins:Math.floor(price/2)}}
  }else if(action==='localBuy'){
-  const price=regionalPrice(s,id,region)
-  if(!price)return false
+  const price=regionalPrice(s,id,region),stock=supplyStatus(s,marketRegion(s,region))
+  if(!price||!stock?.next)return false
+  flag=stock.next
   cost={coins:price};reward={[id]:1}
  }else if(action==='survey'&&Object.hasOwn(surveys,id)){
   flag='survey_'+id
@@ -160,7 +165,10 @@ export function transact(s,action,id,region){
  }else return false
  if(Object.keys(effect).length&&!Object.entries(effect).some(([k,n])=>v[k]!==n)&&!reward.water)return false
  for(const [k,n] of Object.entries(cost))if(!Number.isSafeInteger(bag(s,k)[k])||bag(s,k)[k]<n)return false
- const changes=Object.entries({...cost,...reward}).map(([k])=>[bag(s,k),k,bag(s,k)[k]-(cost[k]||0)+(reward[k]||0)])
+ const changes=Object.entries({...cost,...reward}).map(([k])=>{
+  const b=bag(s,k),before=b[k]
+  return [b,k,Number.isSafeInteger(before)&&before>=0?before-(cost[k]||0)+(reward[k]||0):NaN]
+ })
  if(changes.some(([,k,n])=>!Number.isSafeInteger(n)||n<0))return false
  if(xp&&(!Number.isSafeInteger(s.xp)||s.xp<0||!Number.isSafeInteger(s.xp+xp)))return false
  if(treasure&&(!Number.isSafeInteger(s.rpg.treasure)||s.rpg.treasure<0||!Number.isSafeInteger(s.rpg.treasure+treasure)))return false
@@ -180,7 +188,7 @@ function hint(s){
  if(!s.wilds?.open)return 'Folge dem Ostweg zur Barriere (98, 10).'
  return 'Hinter der Barriere liegt der Tempelzugang (118, 10).'
 }
-const pages={supplies:'Reisevorräte',market:'Talmarkt',camp:'Lagerfeuer',artifacts:'Artefakte',chronicle:'RPG-Chronik'}
+const pages={supplies:'Reisevorräte',market:'Talmarkt',camp:'Lagerfeuer',artifacts:'Artefakte',chronicle:'RPG-Chronik',materials:'Rohstoffatlas'}
 const list=obj=>Object.entries(obj).filter(([id])=>Object.hasOwn(goods,id)).map(([id,n])=>n+' '+goods[id][0]).join(' · ')
 export function economyPage(page,arg,api){
  if(!Object.hasOwn(pages,page))return false
@@ -200,6 +208,7 @@ export function economyPage(page,arg,api){
   (v.buff>0?'<small>Waldkraft · noch '+Math.ceil(v.buff)+' m</small>':'')+
   row(...Object.entries(pages).filter(([id])=>id!==page).map(([id,label])=>nav(label,id))),'accent')
  if(page==='chronicle'){
+  html+=card('<h3>Waldschlüssel · virtueller Weg</h3><p>Finde Mondkraut und die verborgene Truhe am Ostweg, dann befreie Sylvar. Alle drei Funde verleihen den Schlüssel dauerhaft und ohne reale Aufgabe.</p>'+(s.rpg.key?'✓ Erhalten':forestKeyReady(s)?button('Waldschlüssel erhalten','forestKey'):'<small>Erkunde den Ostweg.</small>')+row(nav('Ostweg','trail'),nav('Weltatlas','atlas')))
   html+=card('<h3>Stufe '+avatarLevel(s)+' · '+s.rpg.treasure+' Schatzpunkte</h3><p>Die Chronik hat keine Fristen. Schatzpunkte werden nicht ausgegeben. Jede Truhe enthält feste Beute.</p>'+row(nav('Ausrüstung','gear'),nav('Klassen','gear','class'),nav('Kampftalente','skills'),nav('Runenschmiede','forge')))
   for(const [id,level,points,name,item,bonus] of chronicleChests){
    const done=s.artifacts['cache_'+id],levelGap=Math.max(0,level-avatarLevel(s)),pointGap=Math.max(0,points-s.rpg.treasure)
@@ -244,11 +253,21 @@ export function economyPage(page,arg,api){
    '<small>Bei Frost schützen Mondstahl, Kristallmantel, Eislicht- und Wolkenbund-Gewand; bei Hitze Windweste, Sonnenchor- und Glutstern-Gewand. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
  }else if(page==='market'){
   const region=marketRegion(s,arg),[merchant,stock]=regionalMarkets[region]
-  html+=card('<h3>'+merchant+'</h3><p>Regionale Spezialitäten zu festen Preisen. Erkunden oder freigeschaltete Reiseorte besuchen, um weitere Händler kennenzulernen.</p>'+row(...Object.entries(regionalMarkets).filter(([id])=>marketRegion(s,id)===id).map(([id,[name]])=>nav(name,'market',id))))
-  for(const id of stock)html+=card('<b>'+goods[id][0]+' × '+bag(s,id)[id]+'</b>'+button('Regional kaufen · '+regionalPrice(s,id,region),'localBuy',id))
-  html+='<p>Allgemeiner Markt: feste Goldpreise. Verkauf immer unter dem niedrigsten Einkaufspreis. Talsiegel lassen sich am Feuer tauschen.</p>'
+  const supply=supplyStatus(s,region)
+  html+=card('<h3>'+merchant+'</h3><p>Regionaler Vorrat: '+supply.remaining+' / '+supply.capacity+' vergünstigte Einkäufe. Ein Feldbericht und die erste Expeditionsmeisterschaft eröffnen je drei weitere Lieferungen. Pausen ändern nichts.</p>'+row(...Object.entries(regionalMarkets).filter(([id])=>marketRegion(s,id)===id).map(([id,[name]])=>nav(name,'market',id)))+row(nav('Rohstoffatlas','materials'),nav('Feldberichte','chronicle')))
+  for(const id of stock)html+=card('<b>'+goods[id][0]+' × '+bag(s,id)[id]+'</b>'+(supply.remaining?button('Regional kaufen · '+regionalPrice(s,id,region),'localBuy',id):'<p>Vergünstigte Lieferung ausgeschöpft. Standardbestellung unten möglich.</p>'))
+  html+='<p>Allgemeiner Markt: Standardbestellungen zu festen Goldpreisen bleiben möglich. So führen begrenzte regionale Angebote nicht zu Sackgassen. Verkauf immer unter dem niedrigsten Einkaufspreis.</p>'
   for(const [id,[name,price]] of Object.entries(goods))if(price)
    html+=card('<b>'+name+' × '+bag(s,id)[id]+'</b>'+row(button('Kaufen · '+price,'buy',id),button('Verkaufen · '+Math.floor(price/2),'sell',id)))
+ }else if(page==='materials'){
+  html+=card('<h3>Regionale Materialien</h3><p>Hier stehen garantierte Erwerbswege. Feldberichte liefern einmalig Material; Lagerrezepte und Standardbestellungen bleiben wiederholbar. Physische Fundpunkte sind erst nach ihrer Weltintegration verlässlich.</p>')
+  for(const [id,[name,price]] of Object.entries(regionalMaterials)){
+   const source=resourceSources(id,recipes)
+   const reports=source.regions.map(region=>(s.artifacts['survey_'+region]?'✓ ':'◇ ')+surveys[region].name).join(' · ')
+   const merchants=source.markets.map(({region,name})=>name+(marketRegion(s,region)===region?' (bekannt)':' (noch nicht erreicht)')).join(' · ')
+   const conversions=source.recipes.map(({name,cost,count})=>name+': '+list(cost)+' → '+count+' '+goods[id][0]).join('<br>')
+   html+=card('<h4>'+name+' × '+s.pack[id]+'</h4><p>Feldbericht: '+reports+'</p><p>Regionale Händler: '+merchants+'</p><p>'+conversions+'</p><small>Standardbestellung: '+price+' Gold</small>'+row(nav('Lagerrezepte','camp'),nav('Markt','market'),nav('Feldberichte','chronicle')))
+  }
  }else{
   for(const [id,[name,cost,desc]] of Object.entries(artifacts)){
    const unlocked=s.artifacts[id]
