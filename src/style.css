@@ -244,3 +244,6 @@ body.adventure{--ink:#243244;--deep:#236462;--paper:#fffaed}
  #joystick{bottom:72px}
  #near{bottom:26%;width:40%}
 }
+/* Keep the location readable even on narrow screens. */
+#realmUI #radar span{width:max-content;max-width:158px;white-space:nowrap;right:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:850px){#realmUI #radar span{max-width:132px;font-size:11px}}

@@ -10,6 +10,7 @@ async function open(zone='green',width=720,height=460){
  const context=await browser.newContext({viewport:{width,height}})
  const page=await context.newPage()
  page.setDefaultTimeout(90000)
+ if(process.env.LOGIC_ONLY)await page.addInitScript(()=>{for(const draw of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced'])WebGL2RenderingContext.prototype[draw]=()=>{}})
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  if(zone!=='green')await page.addInitScript(({zone,raw})=>{
   const data=JSON.parse(raw)
@@ -17,8 +18,10 @@ async function open(zone='green',width=720,height=460){
   data.zone=zone
   data.boss=true
   data.quality='Low'
-  data.journey.coast={...data.journey.coast,key:true,met:true,won:zone==='storm'||zone==='peak'}
-  data.journey.peak={...data.journey.peak,key:true,met:true}
+  data.journey.coast={...data.journey.coast,key:true,met:true,won:['storm','peak','eldoria','mirror'].includes(zone)}
+  data.journey.peak={...data.journey.peak,key:true,met:true,won:['eldoria','mirror'].includes(zone)}
+  data.journey.eldoria={...data.journey.eldoria,key:true,met:true}
+  if(zone==='mirror')data.journey.eldoria.solved=[1,2,0]
   if(zone==='tide')data.journey.coast.solved=[1,2,0]
   if(zone==='storm')data.journey.peak.solved=[2,0,1]
   localStorage.setItem('lifequest-v1',JSON.stringify(data))
@@ -85,9 +88,13 @@ try{
  assert.match(await p.locator('#body').innerText(),/Mein Inselbild/)
  await snapshot(p,'gallery')
  await p.context().close()
- for(const zone of ['coast','tide','peak','storm']){
+ for(const zone of ['coast','tide','peak','storm','eldoria','mirror']){
   const area=await open(zone,zone==='coast'?390:720,zone==='coast'?800:460)
-  assert.equal(JSON.parse(await read(area)).zone,zone)
+  const state=JSON.parse(await read(area))
+  const exterior=['coast','peak','eldoria'].includes(zone)
+  assert.equal(state.zone,exterior?'green':zone)
+  assert.equal(state.version,5)
+  if(exterior)assert.ok(state.hubs.includes(zone))
   await snapshot(area,zone)
   await area.context().close()
  }

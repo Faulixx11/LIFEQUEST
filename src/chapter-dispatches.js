@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 // Optional cross-region story quests. No currency or mandatory progress is attached.
 const entry=(source,target,title,opening,carry,replies,ending)=>Object.freeze({
  source,target,title,opening,carry,replies:Object.freeze(replies.map(Object.freeze)),ending
@@ -51,9 +52,9 @@ export function dispatchState(s,id){
  if(!r||!reachable(s,d.source)||!reachable(s,d.target)||!s.journey[id].won)return null
  const [from,fromNPC]=locations[d.source],[to,toNPC]=locations[d.target]
  const reply=r.choice===null?null:d.replies[r.choice]
- const ready=r.stage===0?s.zone===d.source&&s.journey[id].met:
-  r.stage===1?s.zone===d.target&&s.journey[d.target].met:
-  r.stage===2?s.zone===d.source&&s.journey[id].met:false
+ const ready=r.stage===0?currentPlace(s)===d.source&&s.journey[id].met:
+  r.stage===1?currentPlace(s)===d.target&&s.journey[d.target].met:
+  r.stage===2?currentPlace(s)===d.source&&s.journey[id].met:false
  const next=r.stage===0?'Sprich nach der Befreiung mit '+fromNPC+' in '+from+'.':
   r.stage===1?'Überbringe die Nachricht an '+toNPC+' in '+to+'.':
   r.stage===2?'Kehre mit der Antwort zu '+fromNPC+' in '+from+' zurück.':'Abgeschlossen · Im Reisebuch festgehalten.'
@@ -73,8 +74,8 @@ export function dispatchLinks(s,nav){
  for(const id of Object.keys(dispatches)){
   const x=dispatchState(s,id)
   if(!x)continue
-  if(s.zone===x.d.source&&(x.r.stage===0||x.r.stage===2||x.r.stage===3)||
-     s.zone===x.d.target&&x.r.stage===1&&s.journey[x.d.target].met)
+  if(currentPlace(s)===x.d.source&&(x.r.stage===0||x.r.stage===2||x.r.stage===3)||
+     currentPlace(s)===x.d.target&&x.r.stage===1&&s.journey[x.d.target].met)
    links.push(nav((x.r.stage===3?'✓ ':'✉ ')+x.d.title,'chapterDispatch',id))
  }
  return links.join('')

@@ -1,3 +1,5 @@
+import {orvynTechnique} from './orvyn.js'
+import {currentPlace,chapterLocation} from './continent.js'
 import { sealPuzzle } from './seal-puzzle.js'
 import {restorations,normalizeRestoration,restorationAvailable,restorationPage} from './chapter-restoration.js'
 import {dispatches,normalizeDispatch,dispatchLinks,dispatchPage} from './chapter-dispatches.js'
@@ -73,7 +75,7 @@ export const chapters = [
   },
 ]
 
-// Akt IV: erst nach Freigabe der WORLD-, CREATURES-, RPG- und INTEGRATION-Verträge in chapters aufnehmen.
+// Act IV shares the existing chapter progression and the atlas renderer.
 export const eldoriaChapter = {
   id: 'eldoria',
   dungeon: 'mirror',
@@ -93,11 +95,12 @@ export const eldoriaChapter = {
   sigils: ['Deutung','Erinnerung','Beobachtung'],
   order: [1,2,0],
   hint: 'Zuerst erinnern wir uns an die alte Karte. Dann prüfen wir, was tatsächlich vor uns liegt. Erst zuletzt deuten wir, was wir gesehen haben.',
-  technique: 'Achte auf Orvyns sichtbare Vorzeichen und weiche den markierten Flächen aus. Die endgültige Phasenbeschreibung folgt der freigegebenen Hütermechanik.',
+  technique: orvynTechnique,
   ending: 'Orvyn legt seine einzige Karte auf den Tisch. „Ich wollte verhindern, dass wir uns noch einmal verirren. Aber ich habe dabei alle anderen Wege ausgelöscht.“ Maelis zeichnet eine zweite Route daneben. Die Karten leuchten zugleich. Im Spiegelkompass erscheint eine Sternenspur, die zu den weiter entfernten Regionen führt. Eldoria öffnet seine Tore: Nicht eine einzige richtige Reise, sondern viele erreichbare Wege sind sein neues Versprechen.',
   foes: [['wisp',5,-3],['golem',-9,-6],['slime',-3,-14]],
 }
 
+chapters.push(eldoriaChapter)
 export const chapterAt = (zone) => chapters.find((c) => c.id === zone || c.dungeon === zone)
 export function regionName(zone) {
   const c = chapterAt(zone)
@@ -136,9 +139,9 @@ export function initJourney(s) {
   if (c && !available(s, c)) s.zone = 'green'
   if (c && s.zone === c.dungeon && !s.journey[c.id].key) s.zone = c.id
 }
-function available(s, c) {
+export function available(s, c) {
   const i = chapters.indexOf(c)
-  return s.boss && (!i || s.journey[chapters[i - 1].id].won)
+  return i>=0 && !!s.boss && chapters.slice(0,i).every(prev=>s.journey?.[prev.id]?.won)
 }
 export function canEnter(s, c) {
   const j = s.journey[c.id]
@@ -159,7 +162,7 @@ export function regionsButton({ nav }) {
 }
 export function journeyPage(page, arg, api, travel) {
   const { s, panel, btn, card, nav, row, save, close, toast } = api
-  const c = chapterAt(s.zone)
+  const c = chapterAt(currentPlace(s))
   if(page==='chapterDispatchJournal')return dispatchPage('journal',api)
   if(page==='chapterDispatch')return dispatchPage(arg,api)
   if (page === 'regions') {
@@ -179,13 +182,16 @@ export function journeyPage(page, arg, api, travel) {
           next.name +
           '</h3>' +
           (available(s, next)
-            ? '<p>' + text + '</p>' + btn('Reisen · ' + next.name, () => travel(next.id, 0, 12))
+            ? '<p>' + text + '</p>' + (s.hubs?.includes(next.id) && (s.wilds.open || next.id==='peak')
+               ? btn('Reisen · ' + next.name, () => travel(next.id, 0, 12))
+               : nav('Erst zu Fuß entdecken','continent'))
             : 'Nach dem Sieg über ' +
               (chapters.indexOf(next) === 0 ? 'Elyr' : chapters[chapters.indexOf(next) - 1].boss)),
       )
     })
     panel(
       'Die Wege Aetherias',
+      nav('Kontinent und Wegführung','continent',null,'full sun')+
       card(
         '<h3>I · Greenhaven</h3>' +
           row(
@@ -199,6 +205,14 @@ export function journeyPage(page, arg, api, travel) {
     return true
   }
   if (!c) return false
+  if(!available(s,c)){
+    if(!['chapterNPC','chapterPortal','landmark','campaign'].includes(page))return false
+    const prev=chapters[chapters.indexOf(c)-1]
+    panel(c.name,card('Die Stadt ist frei erkundbar. Für diesen Teil der Geschichte musst du zuerst '+(prev?.boss??'Elyr')+' befreien.')+nav('Abenteuerpfad','grand'))
+    return true
+  }
+  if(page==='chapterPortal'&&!chapterLocation(s,c,0,-18))return false
+  if(page==='chapterNPC'&&!chapterLocation(s,c,-2,7))return false
   const j = s.journey[c.id],
     dungeon = s.zone === c.dungeon
   const back = btn('Zurück · ' + c.name, () => travel(c.id, 0, -15))
@@ -234,6 +248,7 @@ export function journeyPage(page, arg, api, travel) {
       return false
     case 'landmark':
       if(dungeon || !available(s,c) || !Number.isInteger(arg) || arg<0 || arg>=c.landmarks.length)return false
+      if(!chapterLocation(s,c,...c.landmarks[arg]))return false
       if (!j.sites.includes(arg)) {
         j.sites.push(arg)
         save()
@@ -279,6 +294,7 @@ export function journeyPage(page, arg, api, travel) {
                 ? btn(
                     c.hall + (j.won ? ' · Wiederholen ohne Beute' : ' betreten'),
                     () => {
+                      if(!chapterLocation(s,c,0,-18)||!canEnter(s,c))return
                       j.key = true
                       travel(c.dungeon, 0, 15)
                     },

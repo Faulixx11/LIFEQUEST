@@ -1,3 +1,4 @@
+import {avenue,promenade} from './promenade.js'
 // Fixed geographic landmarks amid repeatable 32 m cells. All random choices are
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
@@ -180,6 +181,7 @@ function propLayout(cell,seed){
   props.push({x,z,r,n})
   walls.push({x,z,r:n%4===0?.7*r:region.shape==='ruin'?1.5:region.shape==='basalt'?.95*r:region.shape==='heath'?.8*r:.44})
  }
+ for(const p of avenue(i,j))walls.push({x:p.x,z:p.z,r:p.r})
  for(const p of hubStructuresInChunk(i,j))walls.push({x:p.x,z:p.z,r:p.r})
  for(const p of landmarks){
   if(p.compact)continue
@@ -346,8 +348,9 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     if(h>1)place('crystal',0x5cead2,x,y+h+.6,z,.26,.62,.26)
    }
   }
+  promenade(place,height,avenue(i,j),i,j,low)
   // Authored buildings are batched into their own world chunk, not a separate scene.
-  for(const p of hubStructuresInChunk(i,j))drawHubStructure(place,height,p)
+  for(const p of hubStructuresInChunk(i,j))drawHubStructure(place,height,p,p.hub,low)
   // Landmark meshes stay after the associated discovery reward is collected.
   for(const p of cell.landmarks){
    const {x,z,kind,compact}=p,y=height(x,z),c=region.accent

@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 import {initSurveys,surveyPage} from './field-surveys.js'
 import { chapterAt, chapters, regionName } from './journey.js'
 
@@ -9,7 +10,7 @@ export function pathFor(s) {
     reward: 'Elyrs Krone · Passage zur Silver Coast',
     stages: [
       [s.met, 'Sprich am südlichen Weg mit Elara.'],
-      [r.key, 'Waldschlüssel · 3 Erlebnisse mit kreativem Funken oder 5 beliebige (' + r.experiences + ' erlebt).'],
+      [r.key, 'Waldschlüssel · Sylvar und drei Schreine, alternativ 3 Erlebnisse mit kreativem Funken oder 5 beliebige (' + r.experiences + ' erlebt).'],
       [w.fragment, 'Folge dem Ostweg und befreie Sylvar für das Kristallfragment.'],
       [w.open, 'Öffne die Barriere hinter Sylvar mit Schlüssel und Fragment.'],
       [s.seals.length === 3, 'Betritt den Waldtempel und wecke Blatt, Mond und Stern (' + s.seals.length + '/3).'],
@@ -234,15 +235,15 @@ export function grandPage(page,arg,api) {
     const next = now?.stages.find(([done])=>!done)?.[1] || 'Starte eine Expedition.'
     const expeditionAct=['I','II','III','IV','V','VI','VII','VIII','IX','X'][path.length]??String(path.length+1)
     panel('Mein Abenteuerpfad',
-      constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
-        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Reisebriefe','chapterDispatchJournal'),nav('Erlebnisse','reality')),'accent') +
+      constellation(path) + card('<small>Standort · ' + regionName(currentPlace(s)) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
+        '</h3><p>' + next + '</p>' + row(nav('Kontinent','continent'),nav('Sternenstraße','trials'),nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Reisebriefe','chapterDispatchJournal'),nav('Erlebnisse','reality')),'accent') +
       path.map(a=>card('<h3>' + (a.done ? '✓ ' : a === now ? '◉ ' : '○ ') + a.title + ' · ' + a.region + '</h3>' +
         (a.done ? '' : '<div style="border-left:3px solid #e4b54d;padding-left:12px">' +
           a.stages.map(([done,text])=>'<p>' + (done ? '✓ ' : '◇ ') + text + '</p>').join('') + '</div>') +
         '<small>' + a.reward + '</small>')).join('') +
       nav(expeditionAct+' · Expeditionen','expeditions',null,'full sun'))
   } else if (page === 'travellers') {
-    const local = chapterAt(s.zone)?.id
+    const local = chapterAt(currentPlace(s))?.id
     const here = local === 'coast' ? [1,3,7] : local === 'peak' ? [4,6] : [0,2,5]
     const order = [...here, ...party.map((_,i)=>i).filter(i=>!here.includes(i))]
     panel('Die Reisegruppe',order.map(i=>{

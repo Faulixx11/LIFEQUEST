@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {green} from './green.js'
-import {chapterAt,completeChapter,canEnter} from './journey.js'
-import {frontier} from './frontier.js'
+import {chapters,chapterAt,completeChapter,canEnter,available,initJourney} from './journey.js'
+import {chapterWorldPoint,chapterHubAt,chapterHubs} from './world-hubs.js'
+import {trials,initTrials,lock,finishTrial} from './trials.js'
+import {navigation} from './continent-map.js'
 import {temple,symbols} from './temple.js'
 import {battle,faunaPet,travelBoost} from './battle.js'
 import {biomeAt,gateNeeds} from './wilds.js'
@@ -12,6 +14,10 @@ const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 const clamp=(x,a,b)=>min(b,max(a,x))
 export const shrines=[[-23,9,'Blütenfels'],[-20,-15,'Hain der Echos'],[19,-23,'Sternwarte']]
+export function checkForestKey(s){
+ if(!s.rpg.key&&s.wilds.fragment&&shrines.every((_,i)=>s.visits.includes(i)))s.rpg.key=true
+ return s.rpg.key
+}
 export function field(r,canvas,s,api){
  const {toast,save,sound,go}=api
  let scene,camera,map,hero,combat,pet,fx=[],walls=[],spots=[],dungeon,visual,preview,active,low,shown,aim,time=0,stamp=0,foot=0,creatures=[],loading=false
@@ -21,9 +27,25 @@ export function field(r,canvas,s,api){
  const height=(x,z)=>map.height(x,z)
  const roaming=new Map()
  const region=()=>biomeAt(player.x,player.z,s.wilds.seed)
+ if(!s.journey?.eldoria)initJourney(s)
+ if(!s.trials)initTrials(s)
+ s.hubs??=[]
+ let trial=null,district=null
+ const residents=new Map(chapterHubs.map(h=>{
+  const c=chapterAt(h.id)
+  const [a,b]=h.id==='coast'?['crab','ray']:h.id==='peak'?['drake','owl']:['owl','golem']
+  return [h.id,[...c.foes,[a,12,4],[b,-12,-8]].map(([type,x,z])=>({
+   type,x:h.x+x,z:h.z+z,scale:1.15+.22*chapters.indexOf(c),variant:false,biome:c.id
+  }))]
+ }))
  function stream(){
-  if(!map.stream?.(player))return
-  const active=new Set(map.foes)
+  if(!map.stream)return
+  const hub=chapterHubAt(player.x,player.z,42)
+  const key=hub&&available(s,chapterAt(hub.id))?hub.id:null
+  if(!map.stream(player)&&key===district)return
+  district=key
+  const active=new Set(map.foes.filter(o=>!chapterHubAt(o.x,o.z,31)))
+  for(const foe of residents.get(key)??[])active.add(foe)
   for(const [spawn,root] of roaming)if(!active.has(spawn)){
    combat.remove(root);roaming.delete(spawn)
   }
@@ -31,6 +53,18 @@ export function field(r,canvas,s,api){
    if(roaming.has(spawn)||spawn.type==='mini'&&s.wilds.fragment)continue
    roaming.set(spawn,combat.add(spawn.type,spawn.x,spawn.z,spawn))
   }
+ }
+ function nearbySites(){
+  const result=[]
+  for(const p of map.sites??[]){
+   const d=dist(player,p)
+   if(d>30||!p.loot||s.wilds.collected.includes(p.id))continue
+   let reachable=true
+   for(let u=.35;u<d;u+=.35)if(!valid(player.x+(p.x-player.x)*u/d,player.z+(p.z-player.z)*u/d)){reachable=false;break}
+   const kind=p.loot==='chest'?'relic':p.loot==='camp'?'camp':'resource'
+   if(reachable)result.push({...p,kind,available:true,reachable:true})
+  }
+  return result
  }
  function sites(){
   if(!map.stream)return spots
@@ -72,26 +106,72 @@ export function field(r,canvas,s,api){
   }
   p.y=height(p.x,p.z)
  }
- function warp(x,z){
-  for(let d=0;d<6;d+=.3)for(let a=0;a<6.28;a+=.39){
-   let u=x+d*cos(a),v=z+d*sin(a)
-   if(valid(u,v)){player.set(u,height(u,v),v);jump=vy=0;follow.copy(player);anchor.position.copy(player);yaw=0;pitch=dungeon?.34:.15;reset();return}
+ function checkpoint(){
+  if(dungeon)return
+  const {x,z}=player
+  s.campPosition={x,z}
+  const hub=chapterHubAt(x,z)
+  if(hub&&!s.hubs.includes(hub.id)){
+   s.hubs.push(hub.id);toast('Entdeckt · '+hub.name);save()
   }
+  if(trial&&dist(player,trial.t)>28)endTrial()
+ }
+ function warp(x,z){
+  const safe=map.safeSpawn?.(x,z)
+  if(safe){x=safe.x;z=safe.z}
+  for(let d=0;d<6;d+=.3)for(let a=0;a<6.28;a+=.39){
+   const u=x+d*cos(a),v=z+d*sin(a)
+   if(!valid(u,v))continue
+   player.set(u,height(u,v),v);jump=vy=0;follow.copy(player);anchor.position.copy(player);yaw=0;pitch=dungeon?.34:.15;reset()
+   checkpoint();stream();return true
+  }
+  return false
+ }
+ function endTrial(){
+  if(!trial)return
+  for(const root of trial.roots)combat.remove(root)
+  trial=null;toast('Prüfung beendet · Du kannst es am Licht erneut versuchen.')
+ }
+ function challenge(id){
+  const t=trials.find(v=>v.id===id)
+  if(!active||!t||trial||dungeon||dist(player,t)>=4.5||lock(s,t))return false
+  const types=t.type==='pair'?['rimeoracle','amberwarden']:[t.type]
+  const roots=new Set()
+  for(const [i,type] of types.entries()){
+   const p=map.safeSpawn(t.x+(i?5:-5),t.z)
+   const root=p&&combat.add(type,p.x,p.z,{scale:t.scale,variant:false})
+   if(!root){for(const m of roots)combat.remove(m);return false}
+   roots.add(root)
+  }
+  trial={t,roots}
+  toast(t.title+' · Bleib im Umkreis von 28 m.')
+  return true
  }
  function spot(x,z,label,page,arg,rad=2.65){spots.push({x,z,label,page,arg,rad})}
  function objective(){
   if(dungeon)return cleared?['Zum Ausgang',0,16]:solved.length===3?['Befreie '+(chapter?.boss??'Elyr'),0,-16]:['Erwecke die Siegel',0,9]
-  if(chapter){
-   if(!progression.met)return ['Sprich mit '+chapter.npc,-2,7]
-   if(progression.won)return ['Reisekarte öffnen',0,12]
-   if(canEnter(s,chapter))return [chapter.hall,0,-18]
-   const [x,z,title]=chapter.landmarks.find((_,i)=>!progression.sites.includes(i))
-   return [title,x,z]
+  if(trial)return [trial.t.title+' · '+trial.roots.size+' übrig',trial.t.x,trial.t.z]
+  const route=navigation(s,player,valid)
+  if(route)return route
+  if(!s.met&&!s.boss)return ['Sprich mit Elara',-2,7]
+  if(s.boss&&s.wilds.open){
+   const next=chapters.find(c=>!s.journey[c.id].won)
+   if(next){
+    const j=s.journey[next.id]
+    const [x,z,title]=!j.met?[-2,7,'Sprich mit '+next.npc]:canEnter(s,next)?[0,-18,next.hall]:
+      next.landmarks.find((_,i)=>!j.sites.includes(i))
+    const p=chapterWorldPoint(next.id,x,z)
+    return [title,p.x,p.z]
+   }
+   const t=trials.find(v=>!s.trials.won.includes(v.id))
+   return t?[t.title,t.x,t.z]:['Erkunde die Welt · M',0,12]
   }
-  if(!s.met)return ['Sprich mit Elara',-2,7]
-  if(s.boss)return ['Reisekarte im Abenteuerbuch',5,10]
   if(s.waypoint!=null&&!s.visits.includes(s.waypoint)){
    let [x,z,n]=shrines[s.waypoint];return [n,x,z]
+  }
+  if(s.wilds.fragment&&!s.rpg.key){
+   const [x,z,n]=shrines.find((_,i)=>!s.visits.includes(i))??[0,-27,'Waldtor']
+   return [n+' · Waldschlüssel',x,z]
   }
   if(s.wilds.open)return ['Betritt den Waldtempel',118,10]
   if(!s.wilds.fragment){
@@ -100,13 +180,18 @@ export function field(r,canvas,s,api){
   }
   return [s.rpg.key?'Öffne das Kristalltor':'Verdiene den Waldschlüssel',95,10]
  }
- function win(type,x,z){
+ function win(type,x,z,root){
+  if(trial?.roots.delete(root)){
+   if(trial.roots.size){toast('Ein Licht fehlt noch.');return}
+   const {t}=trial;trial=null
+   finishTrial(s,t);save();api.hud?.();go('trials',t.id);return
+  }
   sound('reward')
   if(type==='mini'&&!s.wilds.fragment){
    if(!s.bestiary.includes(type))s.bestiary.push(type)
    s.xp+=25;s.rpg.essence+=4
    toast('Sylvar ist frei · +25 XP · +4 Essenz · '+fragment(s))
-   save();return
+   checkForestKey(s);save();return
   }
   if(type==='boss'){
    cleared=true
@@ -126,20 +211,25 @@ export function field(r,canvas,s,api){
   let orb=ring(scene,'#ffe0a2',x,y,z,size*1.55,.013);fx.push(t=>{m.rotation.y=t*1.8;orb.position.y=m.position.y=y+.1*sin(t*2);orb.quaternion.copy(camera.quaternion)})
   return m
  }
- function runestone(x,z,i,label,inside){
+ function runestone(x,z,i,label,inside,local=chapter){
+  const progress=local?s.journey[local.id]:s
   let y=height(x,z),g=new T.Group();scene.add(g);g.position.set(x,y,z)
   block(x,z,.49);rod(g,'#304250',0,.2,0,.76,.4,.55);rod(g,'#c29b5d',0,.44,0,.56,.11,.52)
   rod(g,'#51617b',0,.67,0,.44,.38,.32)
   let c=['#80ffad','#ffcd74','#80eaff'][i],m=gem(g,c,0,1.42,0,.278,.445)
   let circle=ring(g,c,0,1.42,0,.53,.024)
-  if(chapter&&!inside){
-   if(chapter.id==='peak'){
+  if(local&&!inside){
+   if(local.id==='peak'){
     const vane=new T.Group();g.add(vane);vane.position.y=3.35
     rod(g,'#694740',0,2.38,0,.063,2.3)
     part(vane,new T.BoxGeometry(2.42,.09,.09),'#ffcc79')
     part(vane,new T.ConeGeometry(.33,.63,4),'#ffb347',1.21).rotation.z=-PI/2
     part(vane,new T.BoxGeometry(.61,.53,.11),'#bf4962',-.87)
-    fx.push(t=>{vane.rotation.y=progression.sites.includes(i)?PI/2:sin(t*1.7)*.9})
+    fx.push(t=>{vane.rotation.y=progress.sites.includes(i)?PI/2:sin(t*1.7)*.9})
+   }else if(local.id==='eldoria'){
+    const dial=ring(g,'#ffcb71',0,1.42,0,.91,.048)
+    for(let k=0;k<4;k++)gem(g,'#adfff2',sin(k*PI/2)*.91,1.42+cos(k*PI/2)*.91,0,.11,.21)
+    fx.push(t=>{dial.rotation.y=progress.sites.includes(i)?0:t*.61})
    }else if(i===0){
     for(let k of [-1,1])rod(g,'#765031',k*.88,1.72,0,.086,3.44)
     part(g,new T.BoxGeometry(2,.14,.24),'#935634',0,3.45)
@@ -147,11 +237,28 @@ export function field(r,canvas,s,api){
     rod(bell,'#fbbf47',0,-.52,0,.5,.75,.22)
     rod(bell,'#ef9439',0,-.89,0,.57,.13)
     sphere(bell,'#56324a',0,-1.04,0,.14)
-    fx.push(t=>{bell.rotation.z=progression.sites.includes(i)?.19*sin(t*3):0})
+    fx.push(t=>{bell.rotation.z=progress.sites.includes(i)?.19*sin(t*3):0})
    }
   }
-  fx.push(t=>{m.rotation.y=t;m.position.y=1.42+.085*sin(t*2+i);circle.rotation.y=.4*sin(t);circle.rotation.z=t;circle.scale.setScalar((inside?solved:chapter?progression.sites:s.visits).includes(i)?1.35:1)})
-  spot(x,z,label,inside?(chapter?'chapterSeal':'seal'):chapter?'landmark':'shrine',i,3.2)
+  fx.push(t=>{m.rotation.y=t;m.position.y=1.42+.085*sin(t*2+i);circle.rotation.y=.4*sin(t);circle.rotation.z=t;circle.scale.setScalar((inside?solved:local?progress.sites:s.visits).includes(i)?1.35:1)})
+  spot(x,z,label,inside?(chapter?'chapterSeal':'seal'):local?'landmark':'shrine',i,3.2)
+ }
+ function guideAt(x,z,c){
+  x-=2;z+=7
+  let guide
+  block(x,z,.28)
+  marker(x,height(x,z)+2.55,z,'#ffda67')
+  spot(x,z,c?c.npc+' · '+c.role:'Elara · Wegweiserin',c?'chapterNPC':'elara',null,3.6)
+  fx.push(t=>{
+   const dx=player.x-x,dz=player.z-z
+   if(hypot(dx,dz)>60){if(guide)guide.visible=false;return}
+   if(!guide){
+    guide=traveler({skin:'#e3ae80',shirt:c?.id==='eldoria'?'#308687':'#743f76',hair:c?'#3c253d':'#d8c399',cut:c?1:3,hat:0,pants:'#474168',shoes:'#473233'},{armor:c?.id==='peak'?'flame':c?'oak':'moon',weapon:'frost'})
+    guide.position.set(x,height(x,z),z);scene.add(guide)
+   }
+   guide.visible=true;guide.rotation.y=Math.atan2(dx,dz);guide.userData.run(t,0,0,false,false)
+   guide.position.y=height(x,z)
+  })
  }
  function spawn(){
   if(dungeon){
@@ -168,21 +275,35 @@ export function field(r,canvas,s,api){
    creatures.push(combat.add(chapter?.foes[0][0]??'slime',3.4,6.8),combat.add('wisp',-4,5))
    if(solved.length===3)awaken()
   }else{
-   let guide=traveler({skin:'#e3ae80',shirt:'#743f76',hair:chapter?'#3c253d':'#d8c399',cut:chapter?1:3,hat:0,pants:'#474168',shoes:'#473233'},{armor:chapter?.id==='peak'?'flame':chapter?'oak':'moon',weapon:'frost'})
-   guide.position.set(-2,height(-2,7),7);scene.add(guide);block(-2,7,.28)
-   fx.push(t=>{guide.rotation.y=Math.atan2(player.x+2,player.z-7);guide.userData.run(t,0,0,false,false)})
-   marker(-2,guide.position.y+2.55,7,'#ffda67')
-   if(chapter){
-    spot(-2,7,chapter.npc+' · '+chapter.role,'chapterNPC',null,3.6)
-    spot(0,12,'Reisekarte','regions')
-    spot(0,-18,chapter.hall,'chapterPortal',null,4.2)
-    chapter.landmarks.forEach(([x,z,n],i)=>runestone(x,z,i,n,false))
-    for(const [type,x,z] of chapter.foes)creatures.push(combat.add(type,x,z))
-    const [a,b]=chapter.id==='coast'?['crab','ray']:['drake','owl']
-    creatures.push(combat.add(a,12,4),combat.add(b,-12,-8))
-    return
+   guideAt(0,0,null)
+   for(const h of chapterHubs){
+    const c=chapterAt(h.id)
+    guideAt(h.x,h.z,c)
+    spot(h.x,h.z+12,'Reisekarte','regions')
+    spot(h.x,h.z-18,c.hall,'chapterPortal',null,4.2)
+    const gate=new T.Group();scene.add(gate);gate.position.set(h.x,height(h.x,h.z-18)+2.6,h.z-18)
+    ring(gate,0xffdc91,0,0,0,2.39,.055)
+    const inner=ring(gate,h.palette[2],0,0,0,2.04,.047)
+    for(let n=0;n<12;n++){
+     const a=PI*n/6
+     gem(inner,n%3?h.palette[2]:0xffef91,2.16*sin(a),2.16*cos(a),0,.14,n%3?.18:.4).rotation.z=-a
+    }
+    marker(h.x,gate.position.y,h.z-18,h.palette[2],.42)
+    fx.push(t=>{inner.rotation.z=t*.22;inner.rotation.y=.27*sin(t)})
+    c.landmarks.forEach(([x,z,n],i)=>runestone(h.x+x,h.z+z,i,n,false,c))
    }
-   spot(-2,7,'Elara · Wegweiserin','elara',null,3.6)
+   for(const t of trials){
+    const {x,z,tint}=t,y=height(x,z)
+    const circle=ring(scene,tint,x,y+.09,z,2.1,.07)
+    circle.rotation.x=PI/2
+    for(const k of [-1,1]){
+     rod(scene,0x263148,x+k*1.9,y+1,z,.33,2,.19)
+     rod(scene,0xfbc875,x+k*1.9,y+2,z,.36,.15)
+    }
+    marker(x,y+3.1,z,tint,.58)
+    fx.push(()=>{circle.visible=!trial||trial.t!==t;circle.scale.setScalar(s.trials.won.includes(t.id)?1.33:1)})
+    spot(x,z,t.title,'trials',t.id,4.5)
+   }
    spot(5,10,'Abenteuerbuch','book',null,3.1)
    marker(5,height(5,10)+2,10,'#ffecb3')
    spot(0,-27,'Waldtempel','portal',null,4.2)
@@ -206,6 +327,20 @@ export function field(r,canvas,s,api){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();r.setSize(innerWidth,innerHeight,false)
  }
  function start(zone,x,z){
+  const dest=chapterAt(zone)
+  if(dest&&!available(s,dest))return false
+  if(dest&&zone===dest.id){
+   const p=chapterWorldPoint(zone,x??0,z??12)
+   if(p.x>=97.6&&!s.wilds.open||!s.hubs.includes(zone)&&s.zone!==dest.dungeon)return false
+   x=p.x;z=p.z;zone='green'
+  }
+  if(dest&&zone===dest.dungeon&&!s.journey[dest.id].key)return false
+  if(zone==='temple'&&!s.rpg.key&&!s.boss)return false
+  if(active&&zone==='temple'&&!dungeon)s.forestEntrance=player.x>98?'east':'north'
+  endTrial()
+  if(active&&!dungeon&&zone==='green'&&lastSettings===settings()){
+   warp(x??0,z??12);save();return true
+  }
   chapter=chapterAt(zone)
   progression=chapter?s.journey[chapter.id]:s
   solved=chapter?progression.solved:s.seals
@@ -217,10 +352,18 @@ export function field(r,canvas,s,api){
   r.shadowMap.enabled=!low;r.shadowMap.type=T.PCFSoftShadowMap
   r.setPixelRatio(min(devicePixelRatio,low?1:s.quality==='Ultra'?2:s.quality==='Medium'?1.1:1.45));resize()
   roaming.clear();walls=[];spots=[];fx=[];creatures=[];preview=false;awake=false
-  map=(dungeon?temple:chapter?frontier:green)({scene,block,low,s,chapter,solved})
-  warp(x??0,z??(dungeon?15:12));anchor.rotation.y=PI;rebuild()
-  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,save,win,chapter,solved,death:()=>{warp(0,dungeon?15:12);toast('Zurück am sicheren Wegpunkt · Alles bleibt erhalten.')}})
-  spawn();stream();map.update(time,0,player);updateCamera(1);lastSettings=settings();save()
+  map=(dungeon?temple:green)({scene,block,low,s,chapter,solved})
+  district=null
+  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,save,win,chapter,solved,nearbySites,death:()=>{
+   endTrial()
+   const nearest=dungeon?null:chapterHubs.filter(h=>s.hubs.includes(h.id)&&dist(h,player)<hypot(player.x,player.z-12)).sort((a,b)=>dist(a,player)-dist(b,player))[0]
+   warp(nearest?.x??0,dungeon?15:(nearest?.z??0)+12)
+   toast('Zurück am sicheren Wegpunkt · Deine Funde bleiben erhalten.')
+  }})
+  spawn()
+  if(!warp(x??0,z??(dungeon?15:12)))warp(0,dungeon?15:12)
+  anchor.rotation.y=PI;rebuild()
+  map.update(time,0,player);updateCamera(1);lastSettings=settings();save()
  }
  let lastSettings=''
  function settings(){return JSON.stringify([s.season,s.time,s.weather,s.quality])}
@@ -229,7 +372,7 @@ export function field(r,canvas,s,api){
   if(lastSettings!==settings())return start(s.zone,player.x,player.z)
   if(visual!==JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet,s.rpg.charm,s.rpg.rune,s.fauna?.visual]))rebuild()
  }
- function nearest(){return sites().filter(o=>dist(o,player)<o.rad&&!(['secret','chapterSecret'].includes(o.page)&&progression.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
+ function nearest(){return sites().filter(o=>dist(o,player)<o.rad&&(!trial||o.page!=='trials')&&!(['secret','chapterSecret'].includes(o.page)&&progression.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
  function interact(){let o=nearest();if(o?.page==='wild')wildAction(o.arg);else if(o)go(o.page,o.arg);else go('campaign')}
  function cast(i){if(!api.busy()&&active){if(i===4){if(jump<=.001)vy=6.4*travelBoost(s,'jump')}else combat.cast(i)}}
  function reset(){held={};joy=[0,0];drag=null;aim=null}
@@ -241,7 +384,7 @@ export function field(r,canvas,s,api){
   if(e.repeat)return
   let k=e.code
   if(k==='KeyF')interact()
-  let route={KeyM:'atlas',KeyJ:'quests',KeyI:'gear',KeyB:'forge',KeyL:'daily',KeyP:'profile',KeyH:'book',KeyC:'campaign'}[k]
+  let route={KeyM:'continent',KeyJ:'quests',KeyI:'gear',KeyB:'forge',KeyL:'daily',KeyP:'profile',KeyH:'book',KeyC:'campaign'}[k]
   if(route)go(route)
   let a=['Digit1','Digit2','Digit3','Digit4','Space'].indexOf(k)
   if(a>=0)cast(a)
@@ -287,10 +430,12 @@ export function field(r,canvas,s,api){
    vy-=dt*16;jump=max(0,jump+dt*vy);if(!jump)vy=0
    walk+=((n>.07?1:0)-walk)*min(1,dt*13)
    combat.update(time,dt)
+   checkpoint()
    stream()
    const biome=map.stream?region():null
-   travel(s,hypot(player.x-px,player.z-pz),biome?.id??s.zone)
+   if(hypot(player.x-px,player.z-pz)<3)travel(s,hypot(player.x-px,player.z-pz),district??biome?.id??s.zone)
    if(biome){
+    s.wilds.currentName=biome.name
     if(!s.wilds.visited.includes(biome.id)){
      s.wilds.visited.push(biome.id);toast('Entdeckt · '+biome.name);save()
     }
@@ -313,7 +458,7 @@ export function field(r,canvas,s,api){
    let o=objective(),m=vec(o[1],height(o[1],o[2])+2.65,o[2])
    let front=m.clone().sub(camera.position).dot(camera.getWorldDirection(vec()))>0
    m.project(camera)
-   api.overlay({state,player,yaw,near:nearest(),dungeon,spots:sites().filter(p=>p.loot!=='chest'||dist(p,player)<5),creatures:creatures.concat([...roaming.values()]),objective:o,aim:front?m:null})
+   api.overlay({state,player,yaw,near:nearest(),dungeon,spots:sites().filter(p=>p.loot!=='chest'||dist(p,player)<5),creatures:creatures.concat([...roaming.values(),...trial?.roots??[]]),objective:o,aim:front?m:null})
   }
  }
  const fingers=new Map()
@@ -337,5 +482,5 @@ export function field(r,canvas,s,api){
    drag=null
   }
  }
- return {start,tick,refresh,reset,key,pointer,up:e=>held[e.code]=false,resize,cast,interact,warp,position:()=>player,joy:(x,z)=>joy=[x,z],preview(style){preview=true;rebuild(style)},unpreview(){if(preview){preview=false;rebuild()}},photo(){r.render(scene,camera)},stop(){active=false;reset();if(scene){combat.clear();anchor.removeFromParent();dispose(scene);scene=null}}}
+ return {start,tick,challenge,valid,refresh,reset,key,pointer,up:e=>held[e.code]=false,resize,cast,interact,warp,position:()=>player,joy:(x,z)=>joy=[x,z],preview(style){preview=true;rebuild(style)},unpreview(){if(preview){preview=false;rebuild()}},photo(){r.render(scene,camera)},stop(){active=false;reset();if(scene){combat.clear();anchor.removeFromParent();dispose(scene);scene=null}}}
 }

@@ -732,7 +732,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         }
         save()
       }
-      sound('reward');win(e.type,e.p.x,e.p.z)
+      sound('reward');win(e.type,e.p.x,e.p.z,e.root)
       return
     }
     if(ice){
