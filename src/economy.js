@@ -1,3 +1,4 @@
+import {currentPlace} from './continent.js'
 import {training,trainingFlags,trainingCapacity,trainingStatus,claimTraining} from './rpg-training.js'
 import {marketFlags,supplyStatus,resourceSources,forestKeyReady,unlockForestKey} from './rpg-supply.js'
 import {progress} from './archive.js'
@@ -87,7 +88,7 @@ export const recipes={
  parcel:['Talhandel',{token:1},{ore:1,herb:1}]
 }
 export function marketRegion(s,region){
- const current=Object.hasOwn(regionalMarkets,s.zone)?s.zone:'green'
+ const current=Object.hasOwn(regionalMarkets,currentPlace(s))?currentPlace(s):'green'
  return Object.hasOwn(regionalMarkets,region)&&(region===current||region==='green'||s.wilds?.visited?.includes(region)||(['coast','peak'].includes(region)&&s.journey?.[region]?.won))?region:current
 }
 export function regionalPrice(s,id,region){
@@ -239,7 +240,7 @@ export function economyPage(page,arg,api){
    html+=card('<small>'+branch+' · Stufe '+level+' · '+price+' Essenz</small><h4>'+name+'</h4><p>'+desc+'</p>'+(dep?'<small>Voraussetzung: '+workshopTalents[dep][0]+'</small>':'')+(done?'<p>✓ Aktiv</p>':ready?button('Talent lernen','talent',id):'<p>Noch nicht verfügbar</p>'))
   }
  }else if(page==='supplies'||page==='camp'){
-  html+=card('<h3>Unterwegs</h3><p>Nur deine Spielfigur verbraucht Vorräte beim Gehen. Bei leerem Vorrat erholt sich die Ausdauer langsamer. Eine Rast ist immer möglich.</p>'+
+  html+=card('<h3>Unterwegs</h3><p>Unter „+ Aktivität“ schenken „Zeit für mich“ und „Kochen“ deiner Figur Quellwasser oder Brot. Du kannst auch kostenlos im Spiel rasten. Nur deine Spielfigur verbraucht Vorräte beim Gehen. Bei leerem Vorrat erholt sich die Ausdauer langsamer. Eine Rast ist immer möglich.</p>'+
    '<small>Brot oder Wasser geben je 50 Punkte. Waldtopf füllt beides auf und stärkt die Ausdauerregeneration auf 600 m. Mondtee: +75 Wasser, Sternensaft: +100 Wasser, Kräuterrolle: +75 Sättigung, Reisepaket: +100 beides (jeweils maximal 100).</small>'+
    row(...['food','water','stew',...Object.keys(provisions)].map(id=>button(goods[id][0]+' × '+s.pack[id],'use',id))))
   if(page==='camp'){

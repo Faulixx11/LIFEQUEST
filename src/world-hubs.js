@@ -1,6 +1,7 @@
 // Authored chapter districts embedded in the streamed atlas. No story state is
 // owned here: the field/campaign decides when NPCs and portals can be activated.
 import {regionAnchors,smooth} from './world-atlas.js'
+import {drawRegionalHubAsset,regionalAssetPalettes} from './art-assets/regional-kit.js'
 const {hypot,abs,sin,cos,PI,round}=Math
 const make=(kind,x,z,r)=>Object.freeze({kind,x,z,r})
 const gates=[make('gate',-3.5,-18,.9),make('gate',3.5,-18,.9)]
@@ -57,47 +58,69 @@ export function hubStructuresInChunk(i,j){
 }
 // The same primitive layout is rendered in the continuous atlas and the
 // Eldoria legacy fallback. All solid bases have explicit collision footprints.
-export function drawHubStructure(place,height,p,h=p.hub){
+export function drawHubStructure(place,height,p,h=p.hub,low=false){
+ if(drawRegionalHubAsset(place,height,p,h,low))return
  const {x,z,kind}=p,y=height(x,z),[stone,roof,glow]=h.palette
  const box=(c,a,b,d,w,hh,depth,tilt=0,turn=0)=>place('box',c,x+a,y+b,z+d,w,hh,depth,tilt,turn)
  const cone=(c,a,b,d,w,hh,depth=w,turn=0)=>place('cone',c,x+a,y+b,z+d,w,hh,depth,0,turn)
- const crystal=(c,a,b,d,w,hh,depth=w)=>place('crystal',c,x+a,y+b,z+d,w,hh,depth)
- if(kind==='house'||kind==='archive'){
-  const archive=kind==='archive',w=archive?4.8:3.3,d=archive?4.3:3.1,h=archive?4.1:2.5
-  box(stone,0,h/2,0,w,h,d)
-  box(roof,0,.2,0,w+.3,.4,d+.3)
-  if(archive){
-   box(roof,0,h+.25,0,w+.4,.5,d+.4)
-   for(const a of [-1.6,1.6]){
-    box(roof,a,h/2,d/2+.1,.44,h,.4)
-    crystal(glow,a,h+.85,0,.32,1.1)
+ const crystal=(c,a,b,d,w,hh,depth=w,tilt=0)=>place('crystal',c,x+a,y+b,z+d,w,hh,depth,tilt,0)
+ if(kind==='archive'){
+  // Twin reading halls flank the road. Four crossed slabs form the
+  // octagonal lantern under each roof, using only existing batch shapes.
+  const {base,metal,trim}=regionalAssetPalettes.eldoria
+  box(base,0,.18,0,5.46,.36,5.46)
+  box(stone,0,2.2,-.28,4.76,3.8,4.1)
+  box(trim,0,1.59,1.79,1.36,2.48,.21)
+  box(metal,0,2.79,1.89,1.66,.19,.28)
+  crystal(glow,0,3.36,1.78,.42,.49,.18)
+  for(const side of [-1,1]){
+   for(const a of [.99,2.13]){
+    box(base,side*a,2.24,2.31,.34,3.78,.34)
+    if(!low){
+     box(metal,side*a,3.89,2.31,.55,.3,.55)
+     box(trim,side*a,.59,2.31,.54,.48,.54)
+    }
    }
-   box(glow,0,h*.67,d/2+.03,.8,1.35,.07)
-  }else cone(roof,0,h+.9,0,w*.72,1.9,d*.76,PI/4)
-  box(0x514b47,0,.75,d/2+.03,.75,1.5,.1)
-  for(const a of [-1,1])box(glow,a,h*.62,d/2+.04,.52,.65,.08)
- }else if(kind==='lighthouse'){
-  for(let n=0;n<6;n++)box(n%2?stone:roof,0,n*1.65+.825,0,2.9-n*.19,1.65,2.9-n*.19)
-  box(roof,0,10.05,0,2.8,.4,2.8)
-  crystal(glow,0,11.3,0,.72,2.25)
-  cone(roof,0,13,0,1.85,1.5)
+   box(glow,side*1.56,2.24,1.78,.68,2.5,.07)
+   for(const d of [-1.51,-.28,.95]){
+    box(roof,side*2.39,2.27,d,.1,2.67,.88)
+    if(!low)box(glow,side*2.45,2.28,d,.05,2.16,.52)
+   }
+  }
+  box(roof,0,4.25,0,5.47,.45,5.47)
+  box(metal,0,4.52,0,5.21,.13,5.21)
+  for(let i=0;i<4;i++)box(trim,0,5.14,0,1.45,1.18,3.5,0,i*PI/4)
+  if(!low)for(let i=0;i<8;i++){
+   const a=i*PI/4
+   box(glow,1.76*sin(a),5.14,1.76*cos(a),.77,.82,.08,0,a)
+  }
+  cone(roof,0,6.53,0,2.33,1.63)
+  cone(metal,0,7.15,0,.84,1.1)
+  crystal(glow,0,7.94,0,.31,.72)
  }else if(kind==='spire'){
-  box(stone,0,1,0,3.8,2,3.8)
-  cone(stone,0,5.6,0,2.7,9.2)
-  cone(roof,0,9.2,0,1.35,3.8)
-  crystal(glow,0,11.8,0,.42,1.4)
- }else if(kind==='obelisk'){
-  box(stone,0,.45,0,3.4,.9,3.4)
-  box(roof,0,3.4,0,1.35,5.9,1.35,0,PI/4)
-  crystal(glow,0,7.15,0,.72,2.2)
-  for(const a of [-1,1])box(glow,a*.69,3.5,0,.09,3.4,.5)
- }else if(kind==='gate'){
-  box(stone,0,2.9,0,1.35,5.8,1.35)
-  for(const k of [1,3,5])box(roof,0,k,0,1.55,.18,1.55)
-  crystal(glow,0,6.45,0,.52,1.5)
-  // Two halves meet over the road, clear of the playable ground corridor.
-  const side=p.x>h.x?1:-1
-  box(roof,-side*1.75,5.5,0,3.5,.48,.8)
+  // Each ridge watchtower carries a golden lantern in a cage of ice.
+  const {trim,wall}=regionalAssetPalettes.peak
+  box(trim,0,.42,0,4.21,.84,4.21)
+  box(stone,0,3.54,0,2.68,5.46,2.68)
+  for(const a of [-1,1]){
+   for(const d of [-1,1]){
+    box(trim,a*1.26,3.51,d*1.26,.44,5.42,.44)
+    crystal(roof,a*1.53,2.78,d*1.53,.61,2.62,.61)
+    crystal(wall,a*1.12,8.35,d*1.12,.34,2.1,.34,-a*.17)
+   }
+   if(!low){
+    box(glow,a*1.35,3.69,0,.08,2.63,.37)
+    box(glow,0,3.69,a*1.35,.37,2.63,.08)
+   }
+  }
+  box(trim,0,6.37,0,3.71,.42,3.71)
+  box(roof,0,6.66,0,3.84,.17,3.84)
+  crystal(glow,0,8.29,0,.94,1.71)
+  for(const a of [-1,1])for(const d of [-1,1])
+   box(trim,a*.86,8.21,d*.86,.18,3.08,.18)
+  cone(roof,0,10.77,0,2.1,2.23)
+  cone(trim,0,12.12,0,.86,3.18)
+  crystal(glow,0,13.89,0,.29,.69)
  }else{
   box(stone,0,.45,0,1.9,.9,1.9)
   box(roof,0,1.4,0,.8,1.3,.8)
