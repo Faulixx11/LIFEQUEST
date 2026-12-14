@@ -54,7 +54,10 @@ function market(b){
  block(0,-.65,2.8,.68);
  for(const side of [-1,1]){
   const n=low?1:5;
-  for(let i=0;i<n;i++)box(i%2?'stone':'roof',(i-(n-1)/2)*3.25/n,2.72,side*.49,3.25/n,.10,1.06,-0,0);
+  for(let i=0;i<n;i++){
+   box(i%2?'stone':'roof',(i-(n-1)/2)*3.25/n,2.72,side*.49,3.25/n,.10,1.06);
+   b.parts.at(-1).rotation[0]=side*.23;
+  }
   box('roof',0,2.53,side*1.03,3.28,.30,.09);
  }
  box('trim',0,2.84,0,3.4,.15,.17);
@@ -66,7 +69,7 @@ function market(b){
 function bridge(b){
  const {box,block,surface,low}=b;
  // Flat deck at local y=.12. Caller must align terrain/bridge ends.
- const n=low?1:12;
+ const n=low?1:8;
  for(let i=0;i<n;i++)box('wood',0,.06,(i-(n-1)/2)*6/n,2.6,.12,6/n);
  for(const x of [-1.17,1.17]){
   box('trim',x,.86,0,.13,.15,6);
