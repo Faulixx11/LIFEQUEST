@@ -128,3 +128,15 @@ export const workshopTalents={
  trade2:['Gildenhandel','Handel',15,8,'trade1','Regionale Einkäufe weitere 5 % günstiger.'],
  trade3:['Werkbund','Handel',30,14,'trade2','Erkundungsessenz liefert eine zusätzliche Essenz.']
 }
+
+// Guaranteed, one-time virtual exploration rewards; no daily resets or real-life prerequisites.
+const collected=(s,id)=>s.wilds?.collected?.includes(id)===true
+const sites=(s,id)=>s.journey?.[id]?.sites?.length===2
+export const discoveryContracts={
+ green_trail:['Elara · Die ersten Spuren','Finde Mondkraut und die verborgene Truhe am Ostweg.',s=>collected(s,'herb')&&collected(s,'chest'),20,5,{coins:12,herb:1,wood:2}],
+ sylvar_path:['Nova · Sylvars Erinnerung','Befreie Sylvar am Ostweg.',s=>s.wilds?.fragment===true,25,5,{essence:3,ore:2}],
+ coast_chart:['Nami · Karte der Gezeiten','Entdecke beide Wegzeichen an der Silver Coast.',s=>sites(s,'coast'),35,8,{silver:1,salt:2,coins:20}],
+ peak_chart:['Iven · Karte der Windfahnen','Entdecke beide Wegzeichen in Stormpeak.',s=>sites(s,'peak'),40,10,{storm:1,cloudfiber:2,essence:5}],
+ eldoria_chart:['Maelis · Die offenen Wege','Entdecke beide Wegzeichen in Eldoria.',s=>sites(s,'eldoria'),45,12,{prismdust:2,relicdust:1,essence:6}],
+ star_chart:['Atlas · Hinter dem Horizont','Schließe eine virtuelle Expedition ab.',s=>(s.grand?.completed??0)>0,50,15,{star:1,stardust:1,essence:8}],
+}

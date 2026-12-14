@@ -1,5 +1,5 @@
 import {progress} from './archive.js'
-import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems} from './rpg-content.js'
+import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems,discoveryContracts} from './rpg-content.js'
 // Trade prices are also the source of truth for the market's labels.
 // Crafted meals, tokens and water cannot be sold back to the merchant.
 export const goods={
@@ -20,7 +20,7 @@ const artifacts={
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id)].map(id=>[id,false]))}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(discoveryContracts).map(id=>'discovery_'+id)].map(id=>[id,false]))}})){
   const obj=s[key]??={}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
@@ -96,7 +96,7 @@ export function regionalPrice(s,id,region){
 const avatarLevel=s=>progress(Number.isFinite(s.xp)&&s.xp>=0?s.xp:0).level
 export function transact(s,action,id,region){
  const v=s.survival,a=s.artifacts
- let cost={},reward={},effect={},flag=null,gear=null
+ let cost={},reward={},effect={},flag=null,gear=null,bonusXp=0,bonusTreasure=0
  if(action==='buy'||action==='sell'){
   const price=Object.hasOwn(goods,id)&&goods[id][1]
   if(!price)return false
@@ -106,6 +106,11 @@ export function transact(s,action,id,region){
   const price=regionalPrice(s,id,region)
   if(!price)return false
   cost={coins:price};reward={[id]:1}
+ }else if(action==='discovery'&&Object.hasOwn(discoveryContracts,id)){
+  const [,,ready,xp,treasure,loot]=discoveryContracts[id]
+  flag='discovery_'+id
+  if(a[flag]||!ready(s))return false
+  bonusXp=xp;bonusTreasure=treasure;reward={...loot}
  }else if(action==='commission'&&Object.hasOwn(regionalCommissions,id)){
   if(s.rpg.owned.includes(id))return false
   const [price,materials]=regionalCommissions[id]
@@ -148,7 +153,11 @@ export function transact(s,action,id,region){
  for(const [k,n] of Object.entries(cost))if(!Number.isSafeInteger(bag(s,k)[k])||bag(s,k)[k]<n)return false
  const changes=Object.entries({...cost,...reward}).map(([k])=>[bag(s,k),k,bag(s,k)[k]-(cost[k]||0)+(reward[k]||0)])
  if(changes.some(([,k,n])=>!Number.isSafeInteger(n)||n<0))return false
+ if(bonusXp&&(!Number.isSafeInteger(s.xp)||s.xp<0||!Number.isSafeInteger(s.xp+bonusXp)))return false
+ if(bonusTreasure&&(!Number.isSafeInteger(s.rpg.treasure)||s.rpg.treasure<0||!Number.isSafeInteger(s.rpg.treasure+bonusTreasure)))return false
  for(const [b,k,n] of changes)b[k]=n
+ if(bonusXp)s.xp+=bonusXp
+ if(bonusTreasure)s.rpg.treasure+=bonusTreasure
  Object.assign(v,effect)
  if(flag)a[flag]=true
  if(gear)s.rpg.owned.push(gear)
@@ -172,6 +181,7 @@ export function economyPage(page,arg,api){
   return btn(label,()=>{
    if(!transact(s,action,id,page==='market'?arg:undefined))return toast(['rest','use','inn'].includes(action)?'Vorrat fehlt oder Figur bereits versorgt.':'Dafür fehlen noch Ressourcen.')
    save()
+   api.hud?.()
    go(page,arg,true)
    toast('✓ '+label)
   },'soft')
@@ -187,6 +197,12 @@ export function economyPage(page,arg,api){
    const ready=levelGap===0&&pointGap===0
    const missing=[levelGap>0?levelGap+' '+(levelGap===1?'Stufe':'Stufen'):'',pointGap>0?pointGap+' '+(pointGap===1?'Schatzpunkt':'Schatzpunkte'):''].filter(Boolean).join(' · ')
    html+=card('<h4>'+name+'</h4><p>'+milestoneItems[item][1]+' · '+list(bonus)+'</p><small>Stufe '+level+' · '+points+' Schatzpunkte</small>'+ (done?'<p>✓ Erhalten</p>':ready?button('Garantierte Beute erhalten','chronicle',id):'<p>Noch erforderlich: '+missing+'</p>'))
+  }
+  html+=card('<h3>Erkundungsaufträge</h3><p>Garantierte einmalige Belohnungen für virtuelle Entdeckungen, ohne Materialkosten. Du kannst sie nach einer Pause jederzeit abholen.</p>')
+  for(const [id,[name,goal,ready,xp,points,loot]] of Object.entries(discoveryContracts)){
+   if(id==='eldoria_chart'&&!s.journey?.eldoria)continue
+   const done=s.artifacts['discovery_'+id]
+   html+=card('<h4>'+name+'</h4><p>'+goal+'</p><small>'+xp+' XP · '+points+' Schatzpunkte · '+list(loot)+'</small>'+(done?'<p>✓ Erhalten</p>':ready(s)?button('Entdeckungsbeute erhalten','discovery',id):'<p>Noch zu entdecken</p>'))
   }
   html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
   for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
