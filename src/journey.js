@@ -272,7 +272,6 @@ export function journeyPage(page, arg, api, travel) {
       break
     case 'chapterPortal':
     case 'campaign':
-    case 'atlas':
       panel(
         c.act + ' · ' + c.title,
         regionsButton(api) +

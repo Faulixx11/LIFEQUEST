@@ -84,7 +84,7 @@ export function navigation(s,player,valid,automatic=null){
  if(!end)return null
  const next=itinerary(player,end,valid)[0]
  if(!next)return null
- return [end.name+(distance(player,end)<2?' · erreicht':''),next.x,next.z]
+ return [end.name+(distance(player,end)<1?' · erreicht':''),next.x,next.z]
 }
 
 function ground(x,z,seed){

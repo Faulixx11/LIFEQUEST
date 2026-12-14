@@ -75,6 +75,8 @@ try{
    await p.keyboard.press('m')
    await tap('Ziel löschen')
    assert.equal((await read(p)).destination,null)
+   await tap('Schreine')
+   assert.match(await p.locator('#body').innerText(),/Schreine · 0[/]3/)
   }
   await p.close()
  }
