@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {part,rod,ring,gem,sphere} from './traveler.js'
+import {dungeonSealIndicators} from './dungeon-seal-indicators.js'
 
 // All coordinates are local to the existing dungeon scene. The floor is generated
 // from the exact cells used for movement, so geometry cannot disagree with navigation.
@@ -180,7 +181,9 @@ export function regionalTemple({scene,block,low,chapter,solved}){
  const light=new T.PointLight(d.light,low?12:24,22);light.position.set(0,4,-17);scene.add(light)
  const core=gem(scene,d.accent,0,6,-25,.66,1.3);floating.push(core)
  batch(solid,false,id+'-architecture');batch(luminous,true,id+'-inlays')
+ const indicators=dungeonSealIndicators({scene,id,solved,low})
  return {inside,height:()=>0,update(t,dt){
+  indicators.update(t)
   floating.forEach((g,i)=>{g.rotation.y=t*.45+i*.67})
   animated.forEach((m,i)=>{
    if(tide){const scale=1+.07*Math.sin(t*1.6+i*1.1);m.scale.setScalar(scale)}
