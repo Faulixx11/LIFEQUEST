@@ -2,9 +2,9 @@ import * as T from 'three'
 import {signatures} from './forge.js'
 import {progress} from './archive.js'
 import {biomeAt} from './wilds.js'
-import {creatureCatalog,newPactIds,habitatVariant,creaturePattern,fieldObservation} from './creature-catalog.js'
+import {creatureCatalog,newPactIds,habitatVariant,creaturePattern} from './creature-catalog.js'
 import {buildCatalogModel} from './creature-models.js'
-import {ecologyEnvironment,routineSample,routineLabels,companionHint,hintText} from './creature-ecology.js'
+import {ecologyEnvironment,routineSample,routineLabels,companionHint,hintText,legacyRoutineIds,ecologyProfile,researchWindow} from './creature-ecology.js'
 import {orvynStats,orvynPattern,orvynPhaseText,orvynTechnique,buildOrvyn} from './orvyn.js'
 import {siteSkill,chooseGuideSite,guideText} from './companion-guidance.js'
 
@@ -48,6 +48,7 @@ const isBoss=type=>type==='boss'||type==='mini'||!!creatureCatalog[type]?.bossTi
 const isDiscoverable=type=>Object.hasOwn(traits,type)||Object.hasOwn(creatureCatalog,type)
 for(const [id,[level,element,ability,effect,perk,multiplier,form]] of Object.entries(traits))
   Object.assign(species[id],{level,element,ability,effect,perk,multiplier,form})
+for(const id of legacyRoutineIds)species[id].exploration=ecologyProfile(id).exploration
 export function activeBond(s){
   const id=s.rpg?.pet?.slice(7)
   if(!id||s.rpg.pet!=='aether_'+id||!pactIds.includes(id)||!s.fauna?.bonds?.[id])return null
@@ -488,22 +489,25 @@ export function creature(parent,type,aspect){
   }
   const surfaces=[]
   root.traverse(o=>{if(o.material?.emissive)surfaces.push(o.material)})
+  let resting=false,restBlend=0
+  const setRoutine=value=>{resting=!!value}
   const pose=(t,moving,charge,recoil,freeze,flash,phase,spawn)=>{
-    const w=sin(t*3.1)
+    restBlend+=(Number(resting)-restBlend)*.13
+    const w=sin(t*3.1)*(1-restBlend*.8)
     if(type==='slime'){
-      const leap=max(0,sin(t*7.6))*(moving?.53:.063)
+      const leap=max(0,sin(t*7.6))*(moving?.53:.063)*(1-restBlend*.9)
       torso.position.y=leap+(type==='hare'?.65:0)
       torso.scale.set(1+.12*charge,1+leap*.23-.27*charge-.13*recoil+.04*w,1+.12*charge)
     }else{
-      torso.position.y=kind.h+.09*w+.08*charge
+      torso.position.y=kind.h+.09*w+.08*charge-restBlend*.12
       torso.rotation.x=.038*w-.19*charge+.23*recoil
       head.rotation.y=.076*sin(t*1.45)
-      head.rotation.x=.069*w+.09*charge
+      head.rotation.x=.069*w+.09*charge+restBlend*.12
     }
     wings.forEach((g,i)=>{
       if(boss)g.rotation.z=(i*2-1)*(.09+charge*.47+.32*sin(t*(aspect==='peak'?4.4:2.55)))
-      else if(type!=='wisp')g.rotation.z=(i*2-1)*(.1+.54*sin(t*(type==='ray'?3:7)))
-      else g.rotation.y=(i*2-1)*(.33+.706*sin(t*15))
+      else if(type!=='wisp')g.rotation.z=(i*2-1)*(.1+.54*sin(t*(type==='ray'?3:7))*(1-restBlend*.85))
+      else g.rotation.y=(i*2-1)*(.33+.706*sin(t*15)*(1-restBlend*.85))
     })
     arms.forEach((g,i)=>g.rotation.x=arms.length===4?([1,-1,-1,1][i]*sin(t*8)*(moving?.56:.065)+charge*.18):-(.22+charge*2.15+recoil*.57)+(i*2-1)*sin(t*5.2)*(moving?.413:.115))
     pendants.forEach((g,i)=>{
@@ -521,7 +525,7 @@ export function creature(parent,type,aspect){
     }
     root.scale.setScalar(spawn)
   }
-  return {root,pose}
+  return {root,pose,setRoutine}
 }
 
 export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals,nearbySites=()=>[]}){
@@ -700,6 +704,18 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     e.hp=e.k.hp;e.p.copy(e.home);e.active=false;e.phase=1
     e.combo=e.freeze=e.flash=e.opening=e.lock=e.observation=0
   }
+  function growBond(amount){
+    const pet=activeBond(s)
+    if(!pet||pet.level>=5)return false
+    const b=s.fauna.bonds[pet.id]
+    b.xp+=amount
+    while(b.xp>=2&&b.level<5){
+      b.xp=b.level===4?0:b.xp-2;b.level++
+      if(b.level===3)s.fauna.visual++
+      toast(pet.name+' · Stufe '+b.level+(b.level===3?' · '+pet.form:''))
+    }
+    return true
+  }
   function spellHit(e,amount,ice=false){
     if(e.hp<=0||off)return
     e.active=true;e.flash=.115
@@ -721,17 +737,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       e.root.userData.retiring=true
       fx(e.root,.51,(p,o)=>{o.position.y=y+p*.68;o.scale.setScalar(1-p*p);o.rotation.y+=.1},()=>release(e.root))
       if(s.fauna&&isDiscoverable(e.type)&&!s.fauna.seen.includes(e.type))s.fauna.seen.push(e.type)
-      const pet=activeBond(s)
-      if(pet&&pet.level<5){
-        const b=s.fauna.bonds[pet.id]
-        b.xp+=isBoss(e.type)?3:1
-        while(b.xp>=2&&b.level<5){
-          b.xp=b.level===4?0:b.xp-2;b.level++
-          if(b.level===3)s.fauna.visual++
-          toast(pet.name+' · Stufe '+b.level+(b.level===3?' · '+pet.form:''))
-        }
-        save()
-      }
+      if(growBond(isBoss(e.type)?3:1))save()
       sound('reward');win(e.type,e.p.x,e.p.z)
       return
     }
@@ -760,6 +766,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const e=nearest(role==='Ranger'?16:12),magic=bonus('magicBonus')
     durations[3]=(skill('dash')?.86:1.15)*(mastered&&role==='Explorer'?.75:1)
     cooldowns[index]=durations[index]
+    for(const enemy of enemies)enemy.observation=0
     stamina-=cost;mana-=manaCost
     if(cost)regenDelay=.37
     if(index!==3)casting=index===0?.245:.45
@@ -961,19 +968,26 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       s.fauna.seen.push(type);save()
       toast(k.name+' gesichtet · Bestiarium')
     }
-    // Non-hostile research: remain in the observation band without casting.
-    if(k.model&&!boss&&s.fauna){
-      const {range,seconds}=fieldObservation(k,activeBond(s))
+    // Outdoor research also works for the eight legacy field species.
+    // Keep old encounter ranges, and never award campaign progress here.
+    const research=(!dungeon||k.model)&&!boss&&s.fauna?researchWindow(type,k,bond):null
+    let observing=false
+    if(research){
+      const {min:minimum,range,seconds}=research
       const observed=s.fauna.observed??(s.fauna.observed=[])
-      if(!e.active&&!blocked&&d>=(k.behavior==='territorial'?5.2:3.2)&&d<=range&&Math.abs(player.y-p.y)<3&&casting===0&&!observed.includes(type)&&!s.bestiary?.includes(type)){
-        e.observation+=dt
+      if(!e.active&&!blocked&&d>=minimum&&d<=range&&Math.abs(player.y-p.y)<3&&casting===0&&dodging===0&&!observed.includes(type)){
+        observing=true;e.observation+=dt
         if(e.observation>=seconds){
-          observed.push(type)
+          observed.push(type);e.observation=0
+          if(!s.fauna.seen.includes(type))s.fauna.seen.push(type)
           if(routine){s.fauna.fieldNotes??={};s.fauna.fieldNotes[type]={activity:routine.activity,day:environment.day,weather:environment.weather,habitat:e.habitat}}
-          save();toast(k.name+' beobachtet · Runensiegel verfügbar')
+          // First observation of a distinct species is a peaceful bond activity;
+          // the persistent observed list makes this a one-time event.
+          const grew=bond&&bond.id!==type&&growBond(1)
+          save();toast(k.name+' beobachtet · '+(s.bestiary?.includes(type)?'Feldnotiz ergänzt':'Runensiegel verfügbar')+(grew?' · Begleiterresonanz +1':''))
         }
       }else e.observation=0
-    }
+    }else e.observation=0
     const trigger=k.model&&!boss?(k.behavior==='territorial'?5:3):k.reach
     if(!e.active&&d<trigger&&!blocked){
       e.active=true;e.lock=boss?1.29:.42
@@ -1011,12 +1025,14 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         }
       }
     }else if(routine&&!blocked){
-      const dx=routine.dx*dt,dz=routine.dz*dt
+      let dx=observing?0:routine.dx*dt,dz=observing?0:routine.dz*dt
       const px=p.x,pz=p.z
+      // Do not let idle wandering cross the encounter threshold by itself.
+      if(d>=trigger&&hypot(player.x-p.x-dx,player.z-p.z-dz)<trigger+.15){dx=0;dz=0}
       if(hypot(dx,dz)>.001)move(p,dx,dz)
       moving=hypot(p.x-px,p.z-pz)>.0001
-      if(moving||routine.focus){
-        const a=routine.focus?Math.atan2(player.x-p.x,player.z-p.z):Math.atan2(p.x-px,p.z-pz)
+      if(moving||routine.focus||observing){
+        const a=routine.focus||observing?Math.atan2(player.x-p.x,player.z-p.z):Math.atan2(p.x-px,p.z-pz)
         const da=a-o.rotation.y;o.rotation.y+=Math.atan2(sin(da),cos(da))*min(1,dt*4)
       }
       e.setRoutine?.(routine.resting&&!moving)
@@ -1089,7 +1105,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
       guide:guide?{id:guide.target.id,kind:guide.actor?'creature':guide.target.kind,text:guideText(player,guide.target,hero.rotation.y)}:null,
       target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),activity:e.active?null:e.activity,
-        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/fieldObservation(e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}
+        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/researchWindow(e.type,e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}
   }
   function clear(){
     off=true;clearGuide();root.removeFromParent();flush()
