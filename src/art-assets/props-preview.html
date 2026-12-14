@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aetheria – Prop Studio</title>
+<style>body{margin:0;background:#162b32;color:#e8f0e9;font:15px system-ui}header{padding:12px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}h1{font-size:20px;margin:0 12px 0 0}select{font:inherit;background:#27434a;color:inherit;padding:5px;border:1px solid #769291;border-radius:4px}#view{height:calc(100dvh - 112px);min-height:320px}canvas{display:block;width:100%;height:100%;touch-action:none}#metrics{padding:8px 18px;margin:0}#error{padding:8px 18px;color:#ffd2ae}</style>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script></head>
+<body><header><h1>AETHERIA / Prop Studio</h1><label>Region <select id="region"><option value="green">Greenhaven</option><option value="coast">Silver Coast</option><option value="peak">Stormpeak</option><option value="eldoria">Eldoria</option></select></label><label>Details <select id="detail"><option value="high">Hoch</option><option value="low">Reduziert</option></select></label></header><main id="view"></main><p id="metrics" aria-live="polite"></p><p id="error" role="alert"></p>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {createPropShowcase} from './props-showcase.js';
+const view=document.querySelector('#view'),region=document.querySelector('#region'),detail=document.querySelector('#detail'),metrics=document.querySelector('#metrics');
+try{
+ const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));view.append(renderer.domElement);
+ let studio,controls;
+ function render(){if(studio)renderer.render(studio.scene,studio.camera);}
+ function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h||!studio)return;renderer.setSize(w,h,false);studio.camera.aspect=w/h;studio.camera.updateProjectionMatrix();render();}
+ function rebuild(){
+  controls?.dispose();studio?.dispose();studio=createPropShowcase({region:region.value,detail:detail.value});
+  controls=new OrbitControls(studio.camera,renderer.domElement);controls.target.set(0,.8,0);controls.minDistance=5;controls.maxDistance=30;controls.maxPolarAngle=Math.PI*.48;controls.update();controls.addEventListener('change',render);
+  const m=studio.metrics;metrics.textContent=m.instances+' Modelle · '+m.parts+' Teile · '+m.triangles+' Dreiecke · '+m.drawCalls+' instanzierte Prop-Draw-Calls (ohne Boden)';resize();
+ }
+ const observer=new ResizeObserver(resize);observer.observe(view);region.addEventListener('change',rebuild);detail.addEventListener('change',rebuild);
+ window.addEventListener('pagehide',e=>{if(e.persisted)return;observer.disconnect();controls?.dispose();studio?.dispose();renderer.dispose();},{once:true});rebuild();
+}catch(e){document.querySelector('#error').textContent='WebGL-Vorschau konnte nicht gestartet werden: '+e.message;}
+</script></body></html>

@@ -286,7 +286,7 @@ function eldoriaFrontier({scene,block,low}){
   batches[shape].push([tmp.matrix.clone(),new T.Color(c)])
  }
  for(const p of hub.structures){
-  drawHubStructure(place,height,p,localHub)
+  drawHubStructure(place,height,p,localHub,low)
   block(p.x,p.z,p.r)
  }
  for(const [type,rows] of Object.entries(batches)){

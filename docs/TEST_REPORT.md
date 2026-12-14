@@ -1,3 +1,29 @@
+# Abnahme AETHERIA 3.1.0
+
+## Spiel und Speicher
+
+- Lokaler Produktionsbuild mit Node 24. `npm test` umfasste 36 Testdateien. Ein zusätzlicher Durchlauf über `node --test --test-isolation=none tests/*.test.js` meldete 141 bestandene Einzeltests, keine Fehler und keine übersprungenen Tests.
+- `tests/continent-play.test.js` bewegt den Avatar per Joystick von Greenhaven über die Silver Coast und Stormpeak bis Eldoria. Die Außenwelt bleibt während jeder Laufstrecke dieselbe Three.js-Szene. Die Figuren, Zeichen und Portale werden vor Ort geprüft. Dieser Test nutzt vorbereitete Freischaltungen, direkte Ortswechsel für einzelne Interaktionspunkte, einen Ersatzrenderer und vorbereitete Siegel für die Dungeonrückkehr. Rätsel, Topologie und Hüter werden separat geprüft.
+- Der Test der Lichter verwendet tatsächliche Kampflogik und erhöhten Testschaden. Er prüft Abbruch, Doppelkampf, Voraussetzungen, vier Siege, Belohnung pro Truhe und den finalen Reisebonus. Das ist keine Messung der Schwierigkeit.
+- Die Routinetests deckten eine doppelte Brotgutschrift auf. Kochen nutzt wieder allein die vorhandene Kochbelohnung. Der Test der Laufstrecke stellt nach einer Reise einen Spielstand in Eldoria wieder her.
+
+## Browser
+
+Chromium mit Software-WebGL unter Linux. Die folgenden Skripte verwenden Playwright mit den optionalen Umgebungsvariablen CHROME, PLAYWRIGHT_MODULE und SCREENS. Zuerst bauen und `node server.mjs` starten.
+
+- `FIRST_FRAMES=1 node tests/browser.mjs` öffnete Greenhaven, die drei migrierten Regionen und die drei späteren Dungeons. Aktivität mit 35 XP, Offline-Neustart und Galerie bestanden. Nach einem Timeout vor dem Spiegelarchiv begrenzt der Test nur die WebGL-Zeichenschleife. Der erneute Durchlauf inklusive Spiegelarchiv bestand.
+- `node tests/continent.mjs` testet die mobile Ansicht ab 390 × 840 CSS-Pixeln und die breite Ansicht mit Touch-Emulation. Standort, Größenprüfung der Karte, Wegziel setzen und löschen, Tastatur und Prüfungsstart sind enthalten. Die Tests halten den Renderer nach zwei gezeichneten Frames an. Im Spiel selbst läuft er normal.
+- `node tests/guardians.mjs` stellt die vier Kapitelhüter aus ihren tatsächlichen Modellen dar. `node tests/book.mjs` öffnete die Menüziele außer Foto und prüfte die Suche. `LOGIC_ONLY=1 node tests/transfer.mjs` prüfte Aktivitätskorrektur, Belohnung, Export, Ablehnung der Version 99, Import einer Version 3 und Wiederherstellung ohne GPU-Zeichnung.
+
+## Spielbilder aus Testprofilen
+
+[Eldoria](screens/eldoria.png) · [Küstenkarte im Touch-Layout](screens/coast-map.png) · [Vier 3D-Hüter im Modelltest](screens/guardians.png)
+
+Offen sind ein kompletter manueller Durchlauf mit normaler Ausrüstung, reale Mobilgeräte, eine belastbare Messung der Bildraten, der Transfer zwischen verschiedenen Browsern und die Langzeitbalance. Die Weltkarte vereinfacht Gewässer und die lokale Straßenführung kann bei Hindernissen pausieren.
+
+---
+
+
 # Abnahme AETHERIA 3.0.0
 
 - Produktionsbuild mit Node 24 bestanden. 33 Einzeltests bestanden. Geprüft wurden unter anderem die Levelkurve, Questbelohnungen, Inventar, Handel, Klima, Schmiede, Aetherlings, die Regionalbosse und 50 generierte Expeditionskarten.
