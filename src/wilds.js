@@ -2,6 +2,7 @@
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
 import {atlasWater} from './world-atmosphere.js'
+import {terrainGeometry} from './world-terrain.js'
 import {extraBiomes,atlasBiome,regionAnchors,roadDistance as road,pondDistance as pond,waterBlend,waterLevel,pointInCell,chunkOrder,spatialHash as hash} from './world-atlas.js'
 import {chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,hubSurface,hubReserved,hubStructuresInChunk,drawHubStructure} from './world-hubs.js'
 export {regionAnchors} from './world-atlas.js'
@@ -206,7 +207,50 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  const winterTint=new T.Color(0xdbeaf0),autumnTint=new T.Color(0xb89c62)
  const forms={box:new T.BoxGeometry(),stone:new T.DodecahedronGeometry(1),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
  const temp=new T.Object3D()
- function load(i,j){
+ function terrainColor(x,z,y){
+  const vertexBiome=biomeAt(x,z,seed),col=new T.Color(vertexBiome.ground)
+  // Blend nearby palettes across district boundaries; shared seam vertices
+  // sample the same world coordinates regardless of the owning cell.
+  if(max(abs(x),abs(z))>=176){
+   col.lerp(new T.Color(biomeAt(x-5,z-5,seed).ground),.18)
+   col.lerp(new T.Color(biomeAt(x+5,z+5,seed).ground),.18)
+  }
+  if(snow&&!['sun','dunes','dragon','coast'].includes(vertexBiome.id))col.lerp(winterTint,.25)
+  else if(autumn&&['oak','redwood','willow','heath'].includes(vertexBiome.shape))col.lerp(autumnTint,.18)
+  col.lerp(amber,1-smooth(1.2,2.4,road(x,z))).lerp(sky,1-smooth(1,2.4,y))
+  col.multiplyScalar(.81+.2*hash(x*10,z*10,seed)+.12*sin(.35*x+.22*z))
+  return col
+ }
+ function nearTerrain(i,j,d){
+  // Keep the historical village seam and every gameplay-neighbour chunk at full resolution.
+  return d<=1||max(abs(i),abs(j))===2
+ }
+ function setTerrain(cell,near){
+  if(cell.terrain?.geometry.userData.terrain.near===near)return false
+  const {cx,cz,group}=cell
+  const geo=terrainGeometry({cx,cz,low,near,height,color:terrainColor})
+  if(cell.terrain){
+   const old=cell.terrain.geometry
+   cell.terrain.geometry=geo;old.dispose()
+  }else{
+   const ground=new T.Mesh(geo,paint)
+   ground.name='atlas-terrain:'+cx/32+','+cz/32
+   ground.receiveShadow=true;group.add(ground);cell.terrain=ground
+  }
+  // Match water visibility to the current rendered surface, not the LOD of
+  // a neighbouring chunk. Material is shared; only private geometry is replaced.
+  const pos=geo.attributes.position
+  let wet=false
+  for(let n=0;n<pos.count&&!wet;n++)wet=pos.getY(n)<waterLevel
+  if(wet&&!cell.lake){
+   const lake=new T.Mesh(new T.PlaneGeometry(32,32).rotateX(-PI/2),water)
+   lake.position.set(cx,waterLevel,cz);group.add(lake);cell.lake=lake
+  }else if(!wet&&cell.lake){
+   cell.lake.removeFromParent();cell.lake.geometry.dispose();cell.lake=null
+  }
+  return true
+ }
+ function load(i,j,near){
   const cell=generateChunk(i,j,seed,weather)
   const {cx,cz,region,sites,foes}=cell,group=new T.Group()
   const layout=propLayout(cell,seed)
@@ -214,35 +258,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   scene.add(group)
   let k=0
   const rand=()=>hash(i,j,seed+(++k)*53)
-  if(max(abs(i),abs(j))>=2){
-   const geo=new T.PlaneGeometry(32,32,low?20:32,low?20:32).rotateX(-PI/2).translate(cx,0,cz)
-   const pos=geo.attributes.position,colors=[]
-   for(let n=0;n<pos.count;n++){
-    const x=pos.getX(n),z=pos.getZ(n),y=height(x,z)
-    pos.setY(n,y)
-    const vertexBiome=biomeAt(x,z,seed),col=new T.Color(vertexBiome.ground)
-    // Blend nearby palettes across district boundaries; shared seam vertices
-    // sample the same world coordinates regardless of the owning cell.
-    if(max(abs(x),abs(z))>=176){
-     col.lerp(new T.Color(biomeAt(x-5,z-5,seed).ground),.18)
-     col.lerp(new T.Color(biomeAt(x+5,z+5,seed).ground),.18)
-    }
-    if(snow&&!['sun','dunes','dragon','coast'].includes(vertexBiome.id))col.lerp(winterTint,.25)
-    else if(autumn&&['oak','redwood','willow','heath'].includes(vertexBiome.shape))col.lerp(autumnTint,.18)
-    col.lerp(amber,1-smooth(1.2,2.4,road(x,z))).lerp(sky,1-smooth(1,2.4,y))
-    col.multiplyScalar(.81+.2*hash(x*10,z*10,seed)+.12*sin(.35*x+.22*z))
-    colors.push(col.r,col.g,col.b)
-   }
-   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
-   const ground=new T.Mesh(geo,paint);group.add(ground);ground.receiveShadow=true
-   // A planar water surface clips against the matching terrain, including seams.
-   let wet=false
-   for(let n=0;n<pos.count&&!wet;n++)wet=pos.getY(n)<waterLevel
-   if(wet){
-    const lake=new T.Mesh(new T.PlaneGeometry(32,32).rotateX(-PI/2),water)
-    lake.position.set(cx,waterLevel,cz);group.add(lake)
-   }
-  }
+  if(max(abs(i),abs(j))>=2)setTerrain(cell,near)
   // Bake each cell's static trees, masonry and rocks into one draw call.
   const xyz=[],normal=[],rgb=[],v=new T.Vector3(),nm=new T.Matrix3()
   function place(shape,c,x,y,z,a,b,d,tilt=0,turn=0){
@@ -433,11 +449,11 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  veil.position.set(98,13,10);scene.add(veil)
  let last='',foes=[],spots=[],strength=w.open?0:1
  const radius=low?2:3,budget=low?2:3,collisionCache=new Map()
- let order=[],pending=0,lastLoaded=0,lastLoadMs=0,maxChunkMs=0
+ let order=[],pending=0,lastLoaded=0,lastLoadMs=0,maxChunkMs=0,lastLodChanges=0,lastLodMs=0
  function stream(player){
   const u=round(player.x/32),v=round(player.z/32),key=u+','+v+','+w.open
   let changed=last!==key
-  lastLoaded=0;lastLoadMs=0
+  lastLoaded=0;lastLoadMs=0;lastLodChanges=0;lastLodMs=0
   if(changed){
    last=key
    order=chunkOrder(u,v,radius)
@@ -454,11 +470,22 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   // Synchronous gameplay neighbourhood; visual prefetch is spread over frames.
   let extra=0
   for(const p of order){
-   if(cells.has(p.id))continue
+   const near=nearTerrain(p.i,p.j,p.d),resident=cells.get(p.id)
+   if(resident){
+    // Promote gameplay neighbours immediately. Spread cosmetic downgrades
+    // across frames using the same budget as new peripheral chunks.
+    if(resident.terrain&&resident.terrain.geometry.userData.terrain.near!==near&&(near||extra<budget)){
+     if(!near)extra++
+     const start=performance.now()
+     setTerrain(resident,near);lastLodChanges++;lastLodMs+=performance.now()-start
+     changed=true
+    }
+    continue
+   }
    if(p.d>1&&extra>=budget)continue
    if(p.d>1)extra++
    const start=performance.now()
-   cells.set(p.id,load(p.i,p.j));lastLoaded++;changed=true
+   cells.set(p.id,load(p.i,p.j,near));lastLoaded++;changed=true
    const ms=performance.now()-start
    lastLoadMs+=ms;maxChunkMs=max(maxChunkMs,ms)
   }
@@ -527,5 +554,16 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   }
  }
  return {height,inside,safeSpawn,update,stream,chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,get sites(){return spots},get foes(){return foes},
-  get streaming(){return {active:cells.size,pending,lastLoaded,lastLoadMs,maxChunkMs,radius,budget,collisionCache:collisionCache.size}}}
+  get streaming(){
+   let nearTerrain=0,farTerrain=0,terrainTriangles=0,pendingLod=0
+   for(const p of order){
+    const t=cells.get(p.id)?.terrain?.geometry.userData.terrain
+    if(!t)continue
+    if(t.near)nearTerrain++;else farTerrain++
+    terrainTriangles+=t.triangles
+    if(t.near!== (p.d<=1||max(abs(p.i),abs(p.j))===2))pendingLod++
+   }
+   return {active:cells.size,pending,lastLoaded,lastLoadMs,maxChunkMs,radius,budget,collisionCache:collisionCache.size,
+    nearTerrain,farTerrain,terrainTriangles,pendingLod,lastLodChanges,lastLodMs}
+  }}
 }
