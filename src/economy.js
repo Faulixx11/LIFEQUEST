@@ -183,8 +183,10 @@ export function economyPage(page,arg,api){
  if(page==='chronicle'){
   html+=card('<h3>Stufe '+avatarLevel(s)+' · '+s.rpg.treasure+' Schatzpunkte</h3><p>Die Chronik hat keine Fristen. Schatzpunkte werden nicht ausgegeben. Jede Truhe enthält feste Beute.</p>'+row(nav('Ausrüstung','gear'),nav('Klassen','gear','class'),nav('Kampftalente','skills'),nav('Runenschmiede','forge')))
   for(const [id,level,points,name,item,bonus] of chronicleChests){
-   const done=s.artifacts['cache_'+id],ready=avatarLevel(s)>=level&&s.rpg.treasure>=points
-   html+=card('<h4>'+name+'</h4><p>'+milestoneItems[item][1]+' · '+list(bonus)+'</p><small>Stufe '+level+' · '+points+' Schatzpunkte</small>'+ (done?'<p>✓ Erhalten</p>':ready?button('Garantierte Beute erhalten','chronicle',id):'<p>Noch nicht freigeschaltet</p>'))
+   const done=s.artifacts['cache_'+id],levelGap=Math.max(0,level-avatarLevel(s)),pointGap=Math.max(0,points-s.rpg.treasure)
+   const ready=levelGap===0&&pointGap===0
+   const missing=[levelGap>0?levelGap+' '+(levelGap===1?'Stufe':'Stufen'):'',pointGap>0?pointGap+' '+(pointGap===1?'Schatzpunkt':'Schatzpunkte'):''].filter(Boolean).join(' · ')
+   html+=card('<h4>'+name+'</h4><p>'+milestoneItems[item][1]+' · '+list(bonus)+'</p><small>Stufe '+level+' · '+points+' Schatzpunkte</small>'+ (done?'<p>✓ Erhalten</p>':ready?button('Garantierte Beute erhalten','chronicle',id):'<p>Noch erforderlich: '+missing+'</p>'))
   }
   html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
   for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
