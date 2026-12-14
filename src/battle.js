@@ -7,6 +7,7 @@ import {buildCatalogModel} from './creature-models.js'
 import {ecologyEnvironment,routineSample,routineLabels,companionHint,hintText,legacyRoutineIds,ecologyProfile,researchWindow} from './creature-ecology.js'
 import {orvynStats,orvynPattern,orvynPhaseText,orvynTechnique,buildOrvyn} from './orvyn.js'
 import {siteSkill,chooseGuideSite,guideText} from './companion-guidance.js'
+import {wildlifeRoutines} from './wildlife-social.js'
 
 // The groups in these models are rigid animation bones. Combine their coloured
 // surfaces once per bone so the antlers and individual leaves cost two draws.
@@ -969,14 +970,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     return progress
   }
-  function updateEnemy(e,dt,sceneTime){
+  function updateEnemy(e,dt,routine){
     const {p,root:o,type,k}=e,boss=isBoss(type)
     const d=dist(player,p)
     o.visible=d<43
     if(!o.visible&&!e.active){e.observation=0;return}
     e.age+=dt;e.flash=max(0,e.flash-dt)
     const blocked=gated(e)
-    const routine=!dungeon&&!boss?routineSample(type,{time:sceneTime,seed:s.wilds?.seed,home:e.home,position:p,player,environment}):null
     e.activity=routine?.activity??null
     const bond=activeBond(s),hint=companionHint(bond)
     if(!dungeon&&!boss&&!blocked&&hint&&hintCooldown<=0&&!guide&&!enemies.some(other=>other.active)&&s.fauna&&!s.fauna.seen.includes(type)&&!hinted.has(type)&&d>=13&&d<=hint.range&&Math.abs(player.y-p.y)<5){
@@ -1048,13 +1048,20 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       }
     }else if(routine&&!blocked){
       let dx=observing?0:routine.dx*dt,dz=observing?0:routine.dz*dt
-      const px=p.x,pz=p.z
-      // Do not let idle wandering cross the encounter threshold by itself.
-      if(d>=trigger&&hypot(player.x-p.x-dx,player.z-p.z-dz)<trigger+.15){dx=0;dz=0}
-      if(hypot(dx,dz)>.001)move(p,dx,dz)
+      const px=p.x,py=p.y,pz=p.z
+      // A collision callback may accept only one axis. Validate the actual
+      // resulting position, not just the requested two-axis movement.
+      if(d>=trigger&&hypot(player.x-p.x-dx,player.z-p.z-dz)<min(d,trigger+.15)){dx=0;dz=0}
+      if(hypot(dx,dz)>.001){
+        const before=hypot(px-e.home.x,pz-e.home.z),radius=ecologyProfile(type).radius
+        move(p,dx,dz)
+        const after=hypot(p.x-e.home.x,p.z-e.home.z)
+        if(after>max(before,radius)+.0001||d>=trigger&&dist(player,p)<trigger)p.set(px,py,pz)
+      }
       moving=hypot(p.x-px,p.z-pz)>.0001
-      if(moving||routine.focus||observing){
-        const a=routine.focus||observing?Math.atan2(player.x-p.x,player.z-p.z):Math.atan2(p.x-px,p.z-pz)
+      const socialLook=Number.isFinite(routine.lookX)&&Number.isFinite(routine.lookZ)
+      if(moving||routine.focus||observing||socialLook){
+        const a=routine.focus||observing?Math.atan2(player.x-p.x,player.z-p.z):moving?Math.atan2(p.x-px,p.z-pz):Math.atan2(routine.lookX-p.x,routine.lookZ-p.z)
         const da=a-o.rotation.y;o.rotation.y+=Math.atan2(sin(da),cos(da))*min(1,dt*4)
       }
       e.setRoutine?.(routine.resting&&!moving)
@@ -1112,7 +1119,18 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       }
     }
     hintCooldown=max(0,hintCooldown-dt)
-    for(const e of enemies)updateEnemy(e,dt,t)
+    // Social decisions share a single immutable local snapshot. This also
+    // avoids sampling idle routines for invisible or already active actors.
+    const local=[]
+    if(!dungeon)for(const e of enemies){
+      if(e.active||isBoss(e.type)||dist(player,e.p)>=43||gated(e))continue
+      const profile=ecologyProfile(e.type)
+      if(!profile)continue
+      const routine=routineSample(e.type,{time:t,seed:s.wilds?.seed,home:e.home,position:e.p,player,environment})
+      local.push({actor:e,id:e.type,home:e.home,position:e.p,habitat:e.habitat,radius:profile.radius,routine})
+    }
+    const routines=wildlifeRoutines(local)
+    for(const e of enemies)updateEnemy(e,dt,routines.get(e)??null)
     updateGuide(dt)
     quiet=enemies.some(e=>e.active)?0:quiet+dt
     if(!hp){

@@ -1,5 +1,6 @@
 // Deterministic local wildlife routines. No spawns, rewards or wall-clock
 // dependencies in the sampler; the scene resolves its selected environment once.
+import {socialLabels} from './wildlife-social.js'
 const profiles={
   mossbell:['day','Regen',1.8,1.05,14,.34,'forage','curious'],
   briarfox:['dusk','Sonne',3.3,1.6,17,.29,'trail','skittish'],
@@ -29,7 +30,7 @@ const legacyProfiles={
 }
 export const legacyRoutineIds=Object.keys(legacyProfiles)
 export const researchIds=[...routineIds,...legacyRoutineIds]
-export const routineLabels={forage:'Sammelt Licht',trail:'Folgt einer Spur',watch:'Hält Wache',flutter:'Flattert',patrol:'Erkundet sein Revier',circle:'Zieht Kreise',drift:'Schwebt',bloom:'Öffnet seine Blüte',rest:'Ruht',alert:'Aufmerksam'}
+export const routineLabels={forage:'Sammelt Licht',trail:'Folgt einer Spur',watch:'Hält Wache',flutter:'Flattert',patrol:'Erkundet sein Revier',circle:'Zieht Kreise',drift:'Schwebt',bloom:'Öffnet seine Blüte',rest:'Ruht',alert:'Aufmerksam',...socialLabels}
 const {sin,cos,PI,hypot}=Math
 const TAU=2*PI
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
