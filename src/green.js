@@ -672,6 +672,9 @@ export function green({scene,block,low=false,s={}}){
  }
  const village={height,inside,environment:environment.state,update(t,dt,player){
   environment.update(t,dt,player)
+  const daylight=environment.state.day,dusk=environment.state.dusk
+  water.material.uniforms.brightness.value=.24+.76*daylight+.15*dusk
+  fall.material.uniforms.brightness.value=.31+.69*daylight+.15*dusk
   sun.target.position.copy(player);sun.position.copy(player).addScaledVector(sunvector,74)
   tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
   for(let update of animated)update(t,dt,player)
