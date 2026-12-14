@@ -224,6 +224,11 @@ export function economyPage(page,arg,api){
     const result=id==='virtual_essence'&&s.artifacts.talent_trade3?{essence:3}:reward
     html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(result)+'</p>'+button(name,'craft',id))
    }
+   html+=card('<h3>Regionale Schmuckwerkstatt</h3><p>Alternative Herstellung der Set-Siegel aus regionalen Materialien.</p>')
+   for(const [id,[price,materials]] of Object.entries(regionalCommissions)){
+    const cost=Math.max(1,price-(s.rpg.class==='Artificer'?2:0)-(s.rpg.skills.includes('craft')?2:0))
+    html+=card('<h4>'+familyItems[id][1]+'</h4><p>'+list({...materials,essence:cost})+'</p>'+(s.rpg.owned.includes(id)?'✓ Im Besitz':button('Siegel herstellen','commission',id)))
+   }
   }else html+=card('<h3>Im Gepäck</h3><p>'+list({wood:s.wood,stone:s.stone,...s.rpg.materials,...s.pack})+'</p>'+
    '<small>Bei Frost schützen Mondstahl, Kristallmantel, Eislicht- und Wolkenbund-Gewand; bei Hitze Windweste, Sonnenchor- und Glutstern-Gewand. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
  }else if(page==='market'){
