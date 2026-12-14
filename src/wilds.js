@@ -57,7 +57,17 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
  const sites=[],foes=[],landmarks=[]
  const outer=max(abs(i),abs(j))>=6
  const dry=(x,z)=>outerHeight(x,z,seed)>waterLevel+.35&&pond(x,z)>6.35
- const safe=(x,z,avoid=[],gap=3)=>pointInCell(cx,cz,x,z,(a,b)=>dry(a,b)&&avoid.every(p=>hypot(a-p.x,b-p.z)>gap))
+ // A dry spawn is not enough: reject disconnected shoals and islands. Check
+ // direct corridors to the nearest north/south and east/west road centre.
+ const access=(x,z)=>{
+  const targets=[[96*round(x/96),z],[x,10+96*round((z-10)/96)]]
+  return targets.some(([a,b])=>{
+   const n=max(1,Math.ceil(hypot(a-x,b-z)/2))
+   for(let k=1;k<=n;k++)if(!dry(mix(x,a,k/n),mix(z,b,k/n)))return false
+   return true
+  })
+ }
+ const safe=(x,z,avoid=[],gap=3)=>pointInCell(cx,cz,x,z,(a,b)=>dry(a,b)&&avoid.every(p=>hypot(a-p.x,b-p.z)>gap)&&access(a,b))
  if(max(abs(i),abs(j))>=2&&!(i===2&&j===1)&&!(j===0&&i>=2&&i<=4)){
   const x=cx+round(roll()*16-8),z=cz+round(roll()*14-7)
   const r=roll(),loot=r<.12?'chest':r<.21?'camp':r<.61?region.loot:['ore','herb','stone','water'][floor(roll()*4)]
@@ -85,7 +95,9 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
    const anchor=hub?.[1]??{x:cx,z:cz}
    const p=pointInCell(cx,cz,anchor.x,anchor.z,(x,z)=>{
     if(abs(x-cx)>8||abs(z-cz)>8||(!hub&&road(x,z)<2.5))return false
-    if(nearby.some(q=>hypot(x-q.x,z-q.z)<8))return false
+    if(nearby.some(q=>hypot(x-q.x,z-q.z)<8)||!dry(x,z)||!access(x,z))return false
+    // Keep the entire footprint off the continuous road, not just its centre.
+    if(landmarkWalls(kind).some(([dx,dz,r])=>road(x+dx,z+dz)<r+2.6))return false
     const y=outerHeight(x,z,seed)
     return [[0,0],[-5,-4],[5,-4],[0,-6],[-4,3],[4,3]].every(([dx,dz])=>
      dry(x+dx,z+dz)&&abs(outerHeight(x+dx,z+dz,seed)-y)<3.1)
@@ -103,7 +115,7 @@ export function generateChunk(i,j,seed=baseSeed,weather='Sonne'){
   }
   for(let n=0;n<2;n++){
    const p=pointInCell(cx,cz,cx+round(roll2(10+n*2)*22-11),cz+round(roll2(11+n*2)*22-11),(x,z)=>
-    dry(x,z)&&nearby.every(q=>hypot(x-q.x,z-q.z)>5)&&landmarks.every(q=>hypot(x-q.x,z-q.z)>8))
+    dry(x,z)&&nearby.every(q=>hypot(x-q.x,z-q.z)>5)&&landmarks.every(q=>hypot(x-q.x,z-q.z)>8)&&access(x,z))
    if(p){
     const loot=n===0?region.loot:['wood','stone','ore','herb','water'][floor(roll2(19)*5)]
     const site={...p,id:id+':resource:'+n,loot,label:'Vorkommen · '+region.name}
@@ -198,6 +210,12 @@ export function wilds({scene,village,s,low,weather}){
     const x=pos.getX(n),z=pos.getZ(n),y=height(x,z)
     pos.setY(n,y)
     const col=new T.Color(biomeAt(x,z,seed).ground)
+    // Blend nearby palettes across district boundaries; shared seam vertices
+    // sample the same world coordinates regardless of the owning cell.
+    if(max(abs(x),abs(z))>=176){
+     col.lerp(new T.Color(biomeAt(x-5,z-5,seed).ground),.18)
+     col.lerp(new T.Color(biomeAt(x+5,z+5,seed).ground),.18)
+    }
     col.lerp(amber,1-smooth(1.2,2.4,road(x,z))).lerp(sky,1-smooth(1,2.4,y))
     col.multiplyScalar(.81+.2*hash(x*10,z*10,seed)+.12*sin(.35*x+.22*z))
     colors.push(col.r,col.g,col.b)
