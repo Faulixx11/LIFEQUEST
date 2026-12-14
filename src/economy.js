@@ -32,7 +32,6 @@ export function initEconomy(s){
    if(!valid)throw Error('Ungültige Reisedaten')
   }
  }
- unlockForestKey(s)
 }
 function bag(s,id){
  if(Object.hasOwn(initialPack,id))return s.pack
@@ -45,13 +44,12 @@ export function gather(s,id){
  const b=bag(s,id)
  if(!Number.isSafeInteger(b[id])||b[id]<0||!Number.isSafeInteger(b[id]+1))return ''
  b[id]++
- unlockForestKey(s)
  return goods[id][0]
 }
 export function fragment(s){
  if(s.wilds)s.wilds.fragment=true
  s.artifacts.fragment=true
- return 'Herzsplitter von Sylvar'+(unlockForestKey(s)?' · Waldschlüssel erhalten':'')
+ return 'Herzsplitter von Sylvar'+(!s.rpg.key&&forestKeyReady(s)?' · Waldschlüssel im Inventar abholen':'')
 }
 const gifts={
  Lernen:'star',Sprachen:'moon',Musik:'storm',Kreativität:'gem',Entdeckung:'token',
@@ -207,8 +205,8 @@ export function economyPage(page,arg,api){
   '<p>Sättigung '+Math.ceil(v.food)+' % · Wasser '+Math.ceil(v.water)+' % · '+v.temperature+' °C</p>'+
   (v.buff>0?'<small>Waldkraft · noch '+Math.ceil(v.buff)+' m</small>':'')+
   row(...Object.entries(pages).filter(([id])=>id!==page).map(([id,label])=>nav(label,id))),'accent')
+ if(['chronicle','supplies'].includes(page)&&!s.rpg.key)html+=card('<h3>Waldschlüssel · virtueller Weg</h3><p>Finde Mondkraut und die verborgene Truhe am Ostweg und befreie Sylvar. Hole den dauerhaften Schlüssel hier ab, ohne reale Aufgabe.</p>'+(s.rpg.key?'✓ Erhalten':forestKeyReady(s)?button('Waldschlüssel erhalten','forestKey'):'<small>Erkunde den Ostweg.</small>')+row(nav('Ostweg','trail'),nav('Weltatlas','atlas')))
  if(page==='chronicle'){
-  html+=card('<h3>Waldschlüssel · virtueller Weg</h3><p>Finde Mondkraut und die verborgene Truhe am Ostweg, dann befreie Sylvar. Alle drei Funde verleihen den Schlüssel dauerhaft und ohne reale Aufgabe.</p>'+(s.rpg.key?'✓ Erhalten':forestKeyReady(s)?button('Waldschlüssel erhalten','forestKey'):'<small>Erkunde den Ostweg.</small>')+row(nav('Ostweg','trail'),nav('Weltatlas','atlas')))
   html+=card('<h3>Stufe '+avatarLevel(s)+' · '+s.rpg.treasure+' Schatzpunkte</h3><p>Die Chronik hat keine Fristen. Schatzpunkte werden nicht ausgegeben. Jede Truhe enthält feste Beute.</p>'+row(nav('Ausrüstung','gear'),nav('Klassen','gear','class'),nav('Kampftalente','skills'),nav('Runenschmiede','forge')))
   for(const [id,level,points,name,item,bonus] of chronicleChests){
    const done=s.artifacts['cache_'+id],levelGap=Math.max(0,level-avatarLevel(s)),pointGap=Math.max(0,points-s.rpg.treasure)

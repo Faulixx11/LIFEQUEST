@@ -16,15 +16,16 @@ test('virtual forest route opens the existing gate in either discovery order, wi
   assert.equal(s.rpg.key,false)
   s.wilds.collected.push('chest');gather(s,'crystal')
   if(!first){assert.equal(s.rpg.key,false);fragment(s)}
-  assert.ok(forestKeyReady(s));assert.equal(s.rpg.key,true)
+  assert.ok(forestKeyReady(s));assert.equal(s.rpg.key,false)
+  assert.ok(transact(s,'forestKey'));assert.equal(s.rpg.key,true)
   assert.deepEqual(gateNeeds(s),[]);assert.equal(s.rpg.experiences,0)
   const copy=JSON.parse(JSON.stringify(s));initRpg(copy)
   assert.equal(transact(copy,'forestKey'),false);assert.deepEqual(copy,s)
  }
 })
-test('old saves gain only the earned key on migration; real alternative stays valid',()=>{
+test('eligible old saves can claim the earned key; real alternative stays valid',()=>{
  const s=fresh();s.wilds.collected=['herb','chest'];s.wilds.fragment=true
- initEconomy(s);assert.ok(s.rpg.key);assert.equal(s.xp,0);assert.equal(s.rpg.treasure,0)
+ initEconomy(s);assert.equal(s.rpg.key,false);assert.ok(transact(s,'forestKey'));assert.ok(s.rpg.key);assert.equal(s.xp,0);assert.equal(s.rpg.treasure,0)
  const real=fresh();for(let i=0;i<5;i++)grant(real,{cat:'Lernen'})
  assert.ok(real.rpg.key);assert.equal(forestKeyReady(real),false)
 })
@@ -73,4 +74,13 @@ test('resource atlas and finite market display live inventory and reachable acti
  assert.ok(economyPage('materials',null,api));assert.doesNotMatch(html,/undefined|NaN/);assert.match(html,/Silberrinde/);assert.match(html,/Standardbestellung/)
  for(let i=0;i<3;i++)assert.ok(transact(s,'localBuy','bark','green'))
  assert.ok(economyPage('market','green',api));assert.match(html,/0 \/ 3/);assert.match(html,/Standardbestellung unten möglich/);assert.doesNotMatch(html,/Regional kaufen/)
+})
+
+test('the inventory offers a functional virtual key claim for eligible profiles',()=>{
+ const s=fresh();s.wilds.collected=['herb','chest'];fragment(s)
+ let html='';const buttons=[]
+ const api={s,nav:label=>label,btn:(label,fn)=>{buttons.push([label,fn]);return label},row:(...a)=>a.join(''),card:a=>a,panel:(_,x)=>html=x,save(){},go(){},toast(){}}
+ assert.ok(economyPage('supplies',null,api));assert.match(html,/Waldschlüssel erhalten/)
+ buttons.find(([label])=>label==='Waldschlüssel erhalten')[1]()
+ assert.ok(s.rpg.key);assert.deepEqual(gateNeeds(s),[])
 })
