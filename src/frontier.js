@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { ring, gem, part } from './traveler.js'
 import {regionAnchors} from './world-atlas.js'
+import {chapterHubs,hubLocalHeight,drawHubStructure} from './world-hubs.js'
 
 const { sin, cos, PI, abs } = Math
 // Every settlement shares the same routes. Keep the central trail clear for
 // touch navigation, and batch all stationary scenery by primitive.
 export function frontier({ scene, block, low, chapter }) {
+  if(chapter.id==='eldoria')return eldoriaFrontier({scene,block,low})
   const high = chapter.id === 'peak'
   const sky = high ? '#645685' : '#ffc99c',
     glow = high ? '#ffcd75' : '#7bfff2'
@@ -251,4 +253,59 @@ export function frontier({ scene, block, low, chapter }) {
       } else glitter.position.y = 0.56 * sin(t * 0.71)
     },
   }
+}
+
+// Compatibility scene for existing/local chapter coordinates. The authored
+// architecture is identical to the atlas version; no coastal fallback.
+function eldoriaFrontier({scene,block,low}){
+ const hub=chapterHubs.find(h=>h.id==='eldoria'),localHub={...hub,x:0,z:0}
+ const sky=0xb6d5d4
+ scene.background=new T.Color(sky);scene.fog=new T.Fog(sky,36,95)
+ scene.add(new T.HemisphereLight(0xffefd2,0x596a76,1.7))
+ const sun=new T.DirectionalLight(0xffe6bd,2.1)
+ sun.position.set(-20,35,-24);sun.castShadow=!low
+ Object.assign(sun.shadow.camera,{left:-36,right:36,top:36,bottom:-36,far:100})
+ sun.shadow.mapSize.set(1024,1024);scene.add(sun)
+ const height=(x,z)=>hubLocalHeight('eldoria',x,z)-hub.elevation-Math.max(0,Math.hypot(x,z)-30)*.75
+ const inside=(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&Math.hypot(x,z)<29.5
+ const geo=new T.PlaneGeometry(84,84,low?48:84,low?48:84).rotateX(-PI/2)
+ const pos=geo.attributes.position,colors=[]
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=pos.getZ(i)
+  pos.setY(i,height(x,z))
+  const road=Math.min(abs(x),abs(z),abs(z-12))<1.6
+  const col=new T.Color(Math.hypot(x,z)>30?0x687b82:road?0xd4c9a8:0xa2b9ae)
+  col.multiplyScalar(.94+.07*sin(x*.53+z*.67));colors.push(col.r,col.g,col.b)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
+ const ground=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true}));ground.receiveShadow=true;scene.add(ground)
+ const types={box:new T.BoxGeometry(),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
+ const batches={box:[],cone:[],crystal:[]},tmp=new T.Object3D()
+ function place(shape,c,x,y,z,w,h,d,tilt=0,turn=0){
+  tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(0,turn,tilt);tmp.updateMatrix()
+  batches[shape].push([tmp.matrix.clone(),new T.Color(c)])
+ }
+ for(const p of hub.structures){
+  drawHubStructure(place,height,p,localHub)
+  block(p.x,p.z,p.r)
+ }
+ for(const [type,rows] of Object.entries(batches)){
+  const mesh=new T.InstancedMesh(types[type],new T.MeshStandardMaterial({roughness:.72}),rows.length)
+  rows.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
+  mesh.castShadow=!low;mesh.receiveShadow=true;scene.add(mesh)
+ }
+ const marker=ring(scene,'#c7ffff',0,height(0,-18)+2.5,-18,2.45,.09)
+ for(let i=0;i<8;i++){
+  const a=i*PI/4
+  gem(marker,'#ffe9b2',cos(a)*2.5,sin(a)*2.5,0,.14,.27)
+ }
+ const points=[]
+ for(let i=0;i<(low?90:240);i++){
+  const a=i*2.39996323,r=5+23*((i*.618034)%1)
+  points.push(cos(a)*r,1+((i*.371)%1)*7,sin(a)*r)
+ }
+ const dust=new T.BufferGeometry();dust.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ const motes=new T.Points(dust,new T.PointsMaterial({color:0xe9fff4,size:.075,transparent:true,opacity:.8}))
+ scene.add(motes)
+ return {height,inside,worldAnchor:regionAnchors.eldoria,update(t){marker.rotation.z=t*.15;motes.position.y=.35*sin(t*.71)}}
 }

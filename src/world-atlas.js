@@ -12,7 +12,8 @@ export function spatialHash(x,z,seed){
 // Permanent anchors on the road network. Chapter hubs remain separate until integration.
 export const regionAnchors=Object.freeze({
  coast:Object.freeze({x:384,z:10,radius:118}),
- peak:Object.freeze({x:0,z:-374,radius:126})
+ peak:Object.freeze({x:0,z:-374,radius:126}),
+ eldoria:Object.freeze({x:576,z:-374,radius:112})
 })
 export const extraBiomes=[
  ['coast','Silver Coast',0xb7c996,0x318e83,'palm','silver','crab',1.18,7],
@@ -32,7 +33,7 @@ export const extraBiomes=[
 // Coordinate warping creates contiguous districts rather than random individual cells.
 export function atlasBiome(x,z,seed,biomes){
  for(const [id,a] of Object.entries(regionAnchors)){
-  if(hypot(x-a.x,z-a.z)<a.radius+10*sin(x/47)*cos(z/43))return biomes.find(b=>b.id===id)
+  if(hypot(x-a.x,z-a.z)<a.radius+10*sin(x/47)*cos(z/43))return biomes.find(b=>b.id===(id==='eldoria'?'ruins':id))
  }
  const u=floor((x+38*sin(z/113)+24*cos(x/83))/128)
  const v=floor((z+38*cos(x/119)+24*sin(z/89))/128)
