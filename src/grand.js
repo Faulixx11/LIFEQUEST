@@ -1,3 +1,4 @@
+import {initSurveys,surveyPage} from './field-surveys.js'
 import { chapterAt, chapters, regionName } from './journey.js'
 
 // The path reads the original quest flags so imported saves keep every unlock.
@@ -75,6 +76,7 @@ export function initGrand(s) {
   const g = s.grand ??= { bonds: party.map(() => 0), completed: 0, mastered: 0, run: null }
   if (!Array.isArray(g.bonds) || g.bonds.length !== party.length || !g.bonds.every(x => integer(x, 2)) ||
     !integer(g.completed) || !integer(g.mastered, g.completed)) throw Error('Ungültige Reisegruppe')
+  initSurveys(s)
   const r = g.run
   if (r !== null && (!r || !integer(r.seed, 0xffffffff) || !integer(r.at, 24) ||
     !integer(r.light, 6) || !integer(r.phase, 2) || !Array.isArray(r.seen) || r.seen[0] !== 20 ||
@@ -225,6 +227,7 @@ function board(api) {
 export function grandPage(page,arg,api) {
   const {s,nav,card,btn,row,go,panel,save} = api
   const g = s.grand
+  if (page === 'fieldwork') return surveyPage(arg,api)
   if (page === 'grand') {
     const path = pathFor(s)
     const now = path.find(a=>!a.done)
@@ -232,7 +235,7 @@ export function grandPage(page,arg,api) {
     const expeditionAct=['I','II','III','IV','V','VI','VII','VIII','IX','X'][path.length]??String(path.length+1)
     panel('Mein Abenteuerpfad',
       constellation(path) + card('<small>Standort · ' + regionName(s.zone) + '</small><h3>' + (now?.title || expeditionAct+' · Hinter dem Horizont') +
-        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Erlebnisse','reality')),'accent') +
+        '</h3><p>' + next + '</p>' + row(nav('Regionen','regions'),nav('Reisegruppe','travellers'),nav('Kartografenaufträge','fieldwork'),nav('Erlebnisse','reality')),'accent') +
       path.map(a=>card('<h3>' + (a.done ? '✓ ' : a === now ? '◉ ' : '○ ') + a.title + ' · ' + a.region + '</h3>' +
         (a.done ? '' : '<div style="border-left:3px solid #e4b54d;padding-left:12px">' +
           a.stages.map(([done,text])=>'<p>' + (done ? '✓ ' : '◇ ') + text + '</p>').join('') + '</div>') +
