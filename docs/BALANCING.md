@@ -1,5 +1,7 @@
 # Fortschritt und Wirtschaft
 
+Die Schwellen bis Stufe 100 bleiben erhalten. Die Kurve steigt bis Stufe 150 weiter. Der Ostweg belohnt den ersten Sieg über Sylvar mit 25 XP und vier Essenz. Die folgende Simulation aus INFINITY enthält die neuen Belohnungen noch nicht.
+
 Stufe 1 beginnt bei 0 XP. Für einen Schritt von Stufe L bis zur nächsten Stufe gilt bis L = 99 die Formel `65 + floor(70 × (L − 1) / 98)`. Ab Stufe 100 bleiben die verdienten XP erhalten. Die kumulierten Schwellen unterschreiten oder erreichen die frühere lineare Kurve, sodass beim Update kein Charakter eine Stufe verliert. Bereichsfähigkeiten behalten ihre eigenen 100-XP-Schritte.
 
 Für den Waldschlüssel zählen drei belohnte Erlebnisse mit Kreativanteil oder fünf beliebige. An Küste und Berg gibt es nach dem Gespräch alternativ zwei Wegzeichen oder sechs bzw. neun Erlebnisse insgesamt. Ein regulärer Abschluss gibt fünf Essenz, zehn Schatzpunkte, Erz und Faden sowie thematische Materialien. Für Pulsschlag genügen acht Essenz, zwei Erz und ein Faden. Die Truhen bieten feste Optionen. Ein bereits vorhandenes Ausrüstungsteil lässt sich bei der Auswahl in Essenz umwandeln.

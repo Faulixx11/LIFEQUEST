@@ -1,4 +1,4 @@
-# LIFEQUEST · INFINITY
+# LIFEQUEST · AETHERIA
 
 [In Greenhaven spielen](https://faulixx11.github.io/LIFEQUEST/) · [Aktivität ohne 3D eintragen](https://faulixx11.github.io/LIFEQUEST/#quick)
 
@@ -9,8 +9,8 @@ Ein deutschsprachiges Fantasy-Abenteuer für den Browser. Erlebnisse aus deinem 
 1. Folge in Greenhaven der Markierung zu Elara. Drücke F in ihrer Nähe.
 2. Öffne „+ Aktivität“. Erstelle zum Beispiel die Dauerquest „Eine Skizze zeichnen“. Bestätige sie erst, wenn du tatsächlich gezeichnet hast.
 3. Schau in deinen Verlauf und prüfe deine Belohnungen. In der Schatzkammer kannst du dir eine Belohnung aussuchen. Mit Materialien kannst du in der Schmiede Ausrüstung herstellen.
-4. Über Erinnerungen kannst du eine Notiz schreiben und sie im begehbaren Museum ausstellen.
-5. Besiege Elyr im Waldtempel. Reise mit M weiter zur Silver Coast und sprich mit Nami. Nach Nerida wartet Stormpeak mit der Himmelswarte. Die beiden späteren Kapitel lassen sich durch Erlebnisse oder über die Suche nach je zwei Orten freischalten.
+4. Über Erinnerungen kannst du eine Notiz schreiben und sie in deiner Galerie ausstellen.
+5. Erkunde den Ostweg. M öffnet die Karte mit Koordinaten und den Bedingungen für das Kristalltor. Besiege Elyr im Waldtempel. Reise mit M weiter zur Silver Coast und sprich mit Nami. Nach Nerida wartet Stormpeak mit der Himmelswarte. Die beiden späteren Kapitel lassen sich durch Erlebnisse oder über die Suche nach je zwei Orten freischalten.
 
 ## Steuerung im Abenteuer
 
@@ -21,10 +21,10 @@ Ein deutschsprachiges Fantasy-Abenteuer für den Browser. Erlebnisse aus deinem 
 | Leertaste | Springen |
 | M, J, C | Karte, Aufgaben, Kampagne |
 | I, B | Ausrüstung, Schmiede |
-| H | Heimatinsel |
+| H | Abenteuerbuch |
 | 1 bis 4 | Fähigkeiten |
 
-Auf der Heimatinsel öffnet B den Baumodus. Die Oberfläche unterstützt auch Touch-Eingaben.
+Die Oberfläche unterstützt auch Touch-Eingaben.
 
 ## Speichern und Aktualisieren
 

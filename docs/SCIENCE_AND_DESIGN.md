@@ -1,5 +1,7 @@
 # Motivation und freiwillige Nutzung
 
+Die Wahl zwischen unterschiedlichen Erlebnissen für denselben Schlüssel und freiwillige Expeditionen sollen selbstbestimmtes Spielen ermöglichen. Die virtuelle Versorgung hängt von zurückgelegten Spielwegen ab. Die angestrebte Wirkung ist bisher nicht in einer Nutzerstudie belegt.
+
 ## Selbstbestimmung
 
 Ryan und Deci (2000) beschreiben Autonomie, Kompetenzerleben und soziale Eingebundenheit als psychologische Grundbedürfnisse. LIFEQUEST bietet frei wählbare Routen, konkrete Abschlusskriterien, eigene Aktivitäten und freiwillige gemeinsame Aufgaben. Die Gildenränge zeigen ausschließlich Spielereignisse. Virtuelle Rollen können soziale Eingebundenheit im Alltag nicht belegen. [Originalarbeit](https://pubmed.ncbi.nlm.nih.gov/11392867/)

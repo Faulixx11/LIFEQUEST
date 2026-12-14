@@ -1,7 +1,7 @@
-# Nächste Arbeiten
+# Fortsetzung nach AETHERIA 3.0
 
-1. Auf physischem Android-Gerät und iPad Aktualisierung aus ASCENSION, Offline-Start, Speicherwarnung, Fotoimport, Audio und Touch-Steuerung prüfen. Spielstände vor Tests privat exportieren.
-2. Den vollständigen Pfad von einem leeren Spielstand bis zu Auron mit echter Steuerung testen. Aktuell decken Browser- und Kampagnentests getrennte Abschnitte ab. Bossbilder, Bildzeiten und Speicher bei mehrfachen Zonenwechseln aufzeichnen.
-3. Die Pegel und Blitzableiter direkt im 3D-Raum darstellen. Eigene Raumfolgen und neue Kreaturen mit eigener Bewegungslogik vor weiteren Regionen entwickeln.
-4. Gildenhäuser und regionale NPC-Dialoge an bestehende Ränge binden. Begleiterentwicklung, zusätzliche Sammelobjekte, Museum für Trophäen, optionale Spezialisierungen nach Stufe 100 und Musik für Bossphasen ausarbeiten.
-5. Den Bestandskatalog einzeln redaktionell prüfen. Langfristige Ziele wie 15 Regionen und 1.500 Aufgaben nur mit eigenständigen Inhalten verfolgen. Vor weiterer Skalierung Fotos getrennt speichern und Export über 64 MiB ermöglichen.
+1. Einen vollständigen Lauf von einem leeren Profil bis zur ersten Expedition mit realer Steuerung protokollieren. Auf einem iPad und Android-Gerät Spielstandwechsel, Touch, Offlinebetrieb und Fotos testen.
+2. Ladezeiten und Bildzeiten an Chunk-Grenzen messen, Geometrie in kleineren Schritten laden. Küste und Berg mit Übergängen an das zusammenhängende Gelände anbinden.
+3. Eigene Tempelgrundrisse, bewegliche Rätsel, mehr NPC-Begegnungen vor Ort und eigenständige Gegner je Biom entwickeln. Weitere Entwicklungsmodelle und kosmetische Auswahl für Begleiter ergänzen.
+4. Bearbeitung älterer Aktivitätsbelohnungen mit einer Transaktionshistorie absichern. Fotos aus dem großen JSON-Dokument auslagern. Langzeitbalance und Zugänglichkeit prüfen.
+5. Die langfristigen Ziele von 20+ Biomen, 100+ Kapiteln, 200+ Arten, 100+ Mini-Bossen, 50+ Hauptbossen, 100+ Dungeons, 1.000+ Gegenständen, 500+ Rezepten, 2.000+ realen Quests und rund 100 Stunden Hauptgeschichte sind offen. Nur geprüfte spielbare Inhalte zählen.

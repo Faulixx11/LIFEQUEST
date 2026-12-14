@@ -1,16 +1,75 @@
 {
-  "release": "2.0.0",
-  "saveVersion": 3,
-  "baseline": "8f8e13d",
-  "catalog": {"quests":600,"categories":33,"challengesIncluded":141,"routines":32,"epicChallenges":10,"realCampaigns":3},
-  "rpg": {"classes":10,"talents":12,"gearIncludingPets":30,"sets":7,"recipes":17,"runes":3,"chests":9,"pets":3,"levels":100},
+  "release": "3.0.0",
+  "saveVersion": 4,
+  "baseline": "99555cc",
+  "catalog": {
+    "quests": 616,
+    "categories": 33,
+    "challengesIncluded": 143,
+    "routines": 32,
+    "epicChallenges": 10,
+    "realCampaigns": 10
+  },
+  "rpg": {
+    "classes": 10,
+    "talents": 12,
+    "sets": 7,
+    "recipes": 17,
+    "runes": 3,
+    "chests": 9,
+    "pets": 3,
+    "levels": 150,
+    "originalGearIncludingPets": 30
+  },
   "world": [
-    ["Greenhaven","Waldtempel","Elyr"],
-    ["Silver Coast","Versunkene Hallen","Nerida"],
-    ["Stormpeak","Himmelswarte","Auron"]
+    [
+      "Greenhaven",
+      "Waldtempel",
+      "Elyr"
+    ],
+    [
+      "Silver Coast",
+      "Versunkene Hallen",
+      "Nerida"
+    ],
+    [
+      "Stormpeak",
+      "Himmelswarte",
+      "Auron"
+    ]
   ],
-  "tested": ["activityLimits","corrections","pairedSchoolCredits","forge","sets","classEffects","firstBossRewardsForNewRegions","offlineReload","museumEntry","v2MigrationFixture","jsonTransferSameBrowser"],
-  "partial": ["guilds","dungeonVariety","soundscape","questReview","mobileVerification","museum","crossBrowserTransfer"],
-  "planned": ["mounts","postLevel100","distinctGuildHalls","companionProgression","photoBlobStore"],
-  "telemetry": false
+  "tested": [
+    "eastRoad",
+    "seededChunks",
+    "gate",
+    "questRewards",
+    "combat",
+    "expeditions",
+    "offlineReload",
+    "bookNavigation",
+    "gallery",
+    "v2MigrationFixture"
+  ],
+  "partial": [
+    "biomeDiversity",
+    "dungeonVariety",
+    "guilds",
+    "mobileVerification",
+    "questReview",
+    "companionEvolution",
+    "crossBrowserTransfer"
+  ],
+  "planned": [
+    "mounts",
+    "distinctGuildHalls",
+    "photoBlobStore",
+    "continuousCoastalTravel"
+  ],
+  "telemetry": false,
+  "overworldBiomeTypes": 11,
+  "miniBosses": 1,
+  "artifacts": 4,
+  "recruitableSpecies": 9,
+  "expeditions": "turn-based 5x5",
+  "legacyHome": "export only"
 }

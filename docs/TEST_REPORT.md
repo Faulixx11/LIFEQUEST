@@ -1,4 +1,13 @@
-# Abnahme von LIFEQUEST · INFINITY 2.0.0
+# Abnahme AETHERIA 3.0.0
+
+- Produktionsbuild mit Node 24 bestanden. 33 Einzeltests bestanden. Geprüft wurden unter anderem die Levelkurve, Questbelohnungen, Inventar, Handel, Klima, Schmiede, Aetherlings, die Regionalbosse und 50 generierte Expeditionskarten.
+- Der Test in tests/wilds.test.js verwendet die echte Three.js-Szene mit einem Ersatz für die GPU. Er prüft Gelände, Bewegung, Wetter, Fundstellen, Sylvar, Kristalltor und Spielstanddaten. Er verwendet für einzelne Stationen direkte Positionswechsel.
+- Chromium unter Linux lud Greenhaven, die Küste, den Berg und die zwei späteren Tempel mit präparierten Spielständen. Der Offline-Neustart nach einem 35-XP-Eintrag, die Galerie und die Suche im Abenteuerbuch bestanden. tests/book.mjs öffnete 27 Menüziele und die Wegbeschreibung. Die Fotoaktion wurde ausgelassen.
+- Beim ersten Transferlauf mit Software-WebGL kam es vor dem Export zu einem Timeout an der Schaltfläche Einstellungen. Beim erneuten Lauf mit LOGIC_ONLY=1 und direktem Selektor waren Korrektur, Truhe, JSON-Export, Ablehnung der Version 99, Migration eines synthetischen Heimatstands aus Format 3 nach Greenhaven sowie Wiederherstellung erfolgreich. Dieser Lauf deaktiviert GPU-Zeichenaufrufe und ist kein visueller Test.
+- Keine vollständige Abnahme auf physischen Mobilgeräten, kein Gerätewechsel und kein vollständiger manueller Durchlauf. Keine belastbare Aussage über Bildraten oder Spielstunden.
+
+## Frühere Abnahme INFINITY 2.0.0
+
 
 ## Automatisierte Prüfungen
 
