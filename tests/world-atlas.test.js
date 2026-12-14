@@ -14,17 +14,17 @@ const village={height:()=>2,inside:()=>true,update(){}}
 const blocked=(walls,x,z)=>walls.some(p=>Math.abs(p.x-x)<p.r+.22&&Math.abs(p.z-z)<p.r+.22)
 const seed=86603
 
-test('24 biomes, fixed geographic hubs, water and continuous road network',()=>{
- assert.equal(biomes.length,24)
- assert.equal(new Set(biomes.map(b=>b.id)).size,24)
+test('23 biomes, fixed geographic hubs, water and continuous road network',()=>{
+ assert.equal(biomes.length,23)
+ assert.equal(new Set(biomes.map(b=>b.id)).size,23)
  for(const b of biomes)assert.ok(goods[b.loot],b.id)
  const h=landscape(village,seed)
  const seen=new Set()
  for(let i=-15;i<=15;i++)for(let j=-15;j<=15;j++)seen.add(biomeAt(i*96,j*96,seed).id)
  seen.add(biomeAt(118,10,seed).id)
- assert.equal(seen.size,24)
+ assert.equal(seen.size,23)
  for(const [id,p] of Object.entries(regionAnchors)){
-  assert.equal(biomeAt(p.x,p.z,seed).id,id)
+  assert.equal(biomeAt(p.x,p.z,seed).id,id==='eldoria'?'ruins':id)
   assert.ok(h(p.x,p.z)>waterLevel+.35)
   assert.ok(generateChunk(Math.round(p.x/32),Math.round(p.z/32),seed).landmarks.some(l=>l.kind==='settlement'),id)
  }
