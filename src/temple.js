@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {part,rod,gem,ring,sphere} from './traveler.js'
 import {regionalTemple} from './regional-temples.js'
+import {dungeonSealIndicators} from './dungeon-seal-indicators.js'
 export const symbols=['Blatt','Stern','Mond']
 export function temple({scene,block,s,low,chapter,solved=s.seals}){
  if(chapter?.id==='eldoria')return mirrorTemple({scene,block,low,solved})
@@ -127,5 +128,6 @@ export function mirrorTemple({scene,block,low,solved}) {
  door.position.y=solved.length===3?-6:0
  const crown=ring(scene,jade,0,6,-24,2.25,.075)
  const light= new T.PointLight(jade,low?12:24,18);light.position.set(0,4,-17);scene.add(light)
- return {inside,height:()=>0,update(t,dt){crown.rotation.y=t*.22;light.intensity=(low?12:24)+2*Math.sin(t*.8);if(solved.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
+ const indicators=dungeonSealIndicators({scene,id:'eldoria',solved,low})
+ return {inside,height:()=>0,update(t,dt){indicators.update(t);crown.rotation.y=t*.22;light.intensity=(low?12:24)+2*Math.sin(t*.8);if(solved.length===3)door.position.y=Math.max(-6,door.position.y-dt*4)}}
 }
