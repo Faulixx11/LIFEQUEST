@@ -27,7 +27,7 @@ test('world chapter coordinates are reversible, accessible and preserve the orig
    const h=chapterHubs.find(h=>h.id===chapter.id)
    const {x,z}=regionAnchors[chapter.id]
    assert.equal(chapterHubAt(x,z),h)
-   assert.equal(biomeAt(x,z,worldSeed).id,chapter.id)
+   assert.equal(biomeAt(x,z,worldSeed).id,h.biome)
    assert.equal(map.chapterWorldPoint(chapter.id,0,0).x,x)
    for(const [u,v] of [[0,0],[0,12],[-2,7],[0,-18],[12,4],[-12,-8],...chapter.landmarks.map(([x,z])=>[x,z]),...chapter.foes.map(([,x,z])=>[x,z])]){
     const p=chapterWorldPoint(chapter.id,u,v)
