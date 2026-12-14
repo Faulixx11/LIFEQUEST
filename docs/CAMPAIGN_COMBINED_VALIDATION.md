@@ -10,3 +10,5 @@ Base: 0350a177467c750b517acaaea37de78457943a43
 - PR #61: ce061434a1eb27a518cfbe11852d0956f00e0a42
 
 Only these exact PR changes are combined; no production registration is added. The single shared grand.js navigation line was combined with the independent expedition change, checked against the base. This branch is a disposable validation snapshot, not an integration PR or a release. No graphical renderer, browser, touch or seamless cross-hub path is certified.
+
+The headless field test temporarily registers Eldoria inside its own process. It uses actual field marker interactions, menus, seal transitions and guardian completion with fixture combat stats. Checkpoints use warp; early Greenhaven discoveries are fixtures (PR57 tests actual early walking). The CEO should take the regression test into final integration only after adapting it to the final region routing contract.
