@@ -105,7 +105,7 @@ export function regionName(zone) {
 }
 export function initJourney(s) {
   const old = s.journey
-  s.journey = {}
+  const normalized = {}
   for (const c of chapters) {
     const raw = old?.[c.id]
     const solved = raw?.solved ?? []
@@ -120,10 +120,10 @@ export function initJourney(s) {
       new Set(sites).size !== sites.length
     )
       throw Error('Ungültiger Kampagnenstand')
-    s.journey[c.id] = {
-      solved,
+    normalized[c.id] = {
+      solved:[...solved],
       setting: Number.isInteger(raw?.setting) && raw.setting >= 0 && raw.setting <= 7 ? raw.setting : 0,
-      sites,
+      sites:[...sites],
       met: raw?.met === true,
       won: raw?.won === true,
       key: raw?.key === true,
@@ -132,26 +132,33 @@ export function initJourney(s) {
       ...(Object.hasOwn(dispatches,c.id)?{dispatch:normalizeDispatch(c.id,raw?.dispatch)}:{})
     }
   }
+  // Publish only after every chapter has passed validation.
+  s.journey=normalized
   const c = chapterAt(s.zone)
   if (c && !available(s, c)) s.zone = 'green'
   if (c && s.zone === c.dungeon && !s.journey[c.id].key) s.zone = c.id
 }
-function available(s, c) {
-  const i = chapters.indexOf(c)
-  return s.boss && (!i || s.journey[chapters[i - 1].id].won)
+function available(s,c){
+  const i=chapters.indexOf(c)
+  return i>=0&&s?.boss===true&&chapters.slice(0,i).every(prev=>s.journey?.[prev.id]?.won===true)
 }
-export function canEnter(s, c) {
-  const j = s.journey[c.id]
-  return available(s, c) && (j.key || (j.met && (s.rpg.experiences >= c.threshold || j.sites.length === 2)))
+const safeBalance=n=>Number.isSafeInteger(n)&&n>=0
+const canCredit=(obj,key,amount)=>safeBalance(obj?.[key])&&safeBalance(obj[key]+amount)
+export function canEnter(s,c){
+  if(!available(s,c))return false
+  const j=s.journey?.[c.id]
+  return !!(j&&(j.key===true||(j.met===true&&(s.rpg?.experiences>=c.threshold||j.sites?.length===2))))
 }
-export function completeChapter(s, c) {
-  const j = s.journey[c.id]
-  if (!j.key || j.solved.length < 3 || j.won || !available(s, c)) return false
-  j.won = true
-  s.xp += 60
-  s.rpg.essence += 15
-  s.rpg.treasure += 25
-  if (!s.rpg.owned.includes(c.reward)) s.rpg.owned.push(c.reward)
+export function completeChapter(s,c){
+  if(!available(s,c))return false
+  const j=s.journey?.[c.id],r=s.rpg
+  if(!j||j.key!==true||j.won||!Array.isArray(j.solved)||j.solved.length!==c.order.length||
+     c.order.some((v,i)=>j.solved[i]!==v)||!Array.isArray(r?.owned))return false
+  const credits=[[s,'xp',60],[r,'essence',15],[r,'treasure',25]]
+  if(credits.some(([obj,key,amount])=>!canCredit(obj,key,amount)))return false
+  for(const [obj,key,amount] of credits)obj[key]+=amount
+  if(!r.owned.includes(c.reward))r.owned.push(c.reward)
+  j.won=true
   return true
 }
 export function regionsButton({ nav }) {
@@ -179,7 +186,7 @@ export function journeyPage(page, arg, api, travel) {
           next.name +
           '</h3>' +
           (available(s, next)
-            ? '<p>' + text + '</p>' + btn('Reisen · ' + next.name, () => travel(next.id, 0, 12))
+            ? '<p>' + text + '</p>' + btn('Reisen · ' + next.name, () => {if(available(s,next))travel(next.id,0,12)})
             : 'Nach dem Sieg über ' +
               (chapters.indexOf(next) === 0 ? 'Elyr' : chapters[chapters.indexOf(next) - 1].boss)),
       )
@@ -190,7 +197,7 @@ export function journeyPage(page, arg, api, travel) {
         '<h3>I · Greenhaven</h3>' +
           row(
             nav('Greenhaven', 'green'),
-            s.boss ? btn('Elyr erneut treffen', () => travel('temple', 0, 15)) : '',
+            s.boss ? btn('Elyr erneut treffen', () => {if(s.boss===true)travel('temple',0,15)}) : '',
           ),
       ) +
         routes.join('') +
@@ -198,10 +205,10 @@ export function journeyPage(page, arg, api, travel) {
     )
     return true
   }
-  if (!c) return false
-  const j = s.journey[c.id],
-    dungeon = s.zone === c.dungeon
-  const back = btn('Zurück · ' + c.name, () => travel(c.id, 0, -15))
+  if(!c||!available(s,c)||!s.journey?.[c.id])return false
+  const j=s.journey[c.id],zone=s.zone,dungeon=zone===c.dungeon
+  const current=()=>s.zone===zone&&s.journey?.[c.id]===j&&available(s,c)
+  const back=btn('Zurück · '+c.name,()=>{if(current())travel(c.id,0,-15)})
   const hint = card(
     '<h3>' +
       c.hall +
@@ -215,6 +222,7 @@ export function journeyPage(page, arg, api, travel) {
   )
   switch (page) {
     case 'chapterNPC':
+      if(dungeon)return false
       panel(
         c.npc + ' · ' + c.role,
         card(j.won ? c.ending : c.story) +
@@ -223,8 +231,8 @@ export function journeyPage(page, arg, api, travel) {
           nav('Kartografenauftrag','fieldwork',c.id) +
           (restorationAvailable(s,c.id)?nav('Archäologie · '+restorations[c.id].title,'chapterRestoration'):!dungeon&&Object.hasOwn(restorations,c.id)?card('Archäologie: Sprich mit '+c.npc+' und untersuche beide Wegzeichen.'):'') +
           btn(j.met ? 'Weiterreisen' : 'Auftrag annehmen', () => {
-            j.met = true
-            save()
+            if(!current())return
+            if(!j.met){j.met=true;save()}
             close()
           }),
       )
@@ -244,16 +252,21 @@ export function journeyPage(page, arg, api, travel) {
       )
       break
     case 'chapterSeal':
-      if (dungeon && j.key) sealPuzzle(c, j, arg, api)
+      if(!dungeon||!j.key||!Number.isInteger(arg)||arg<0||arg>=c.sigils.length)return false
+      sealPuzzle(c,j,arg,api)
       break
     case 'chapterSecret':
       if(!dungeon || !j.key || !available(s,c))return false
-      if (!j.secret) {
-        j.secret = true
-        s.rpg.materials.crystal += 3
-        save()
+      if(j.secret){
+        panel('Verstecktes Archiv',card('✓ Fundstück bereits geborgen. Die Erinnerung bleibt erhalten.'))
+        break
       }
-      panel('Verstecktes Archiv', card('Drei Kristalle geborgen · ' + c.ending.split('.')[0] + '.'))
+      if(!canCredit(s.rpg?.materials,'crystal',3)){
+        panel('Verstecktes Archiv',card('Die Kristalle können mit diesem Spielstand derzeit nicht verbucht werden. Es wurde nichts verändert.'))
+        break
+      }
+      s.rpg.materials.crystal+=3;j.secret=true;save()
+      panel('Verstecktes Archiv',card('Drei Kristalle geborgen · '+c.ending.split('.')[0]+'.'))
       break
     case 'chapterPortal':
     case 'campaign':
@@ -279,8 +292,9 @@ export function journeyPage(page, arg, api, travel) {
                 ? btn(
                     c.hall + (j.won ? ' · Wiederholen ohne Beute' : ' betreten'),
                     () => {
-                      j.key = true
-                      travel(c.dungeon, 0, 15)
+                      if(!current()||!canEnter(s,c))return
+                      j.key=true
+                      travel(c.dungeon,0,15)
                     },
                     'full sun',
                   )
@@ -290,6 +304,7 @@ export function journeyPage(page, arg, api, travel) {
       )
       break
     case 'chapterWin':
+      if(!dungeon||!j.won)return false
       panel(
         c.boss + ' ist frei',
         card(c.ending) +
