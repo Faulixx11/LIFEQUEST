@@ -1,4 +1,5 @@
 import {progress} from './archive.js'
+import {surveys,surveyed,surveyHint} from './rpg-surveys.js'
 import {regionalMaterials,regionalRecipes,provisions,regionalMarkets,extraArtifacts,workshopTalents,chronicleChests,milestoneItems,regionalCommissions,familyItems} from './rpg-content.js'
 // Trade prices are also the source of truth for the market's labels.
 // Crafted meals, tokens and water cannot be sold back to the merchant.
@@ -20,7 +21,7 @@ const artifacts={
  crown:['Krone der Gelehrten',{token:3,crystal:2},'Schaltet den Tausch von Stein und Holz gegen Runenkristalle frei.']
 }
 export function initEconomy(s){
- for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id)].map(id=>[id,false]))}})){
+ for(const [key,defaults] of Object.entries({pack:initialPack,survival:initialVitals,artifacts:{heart:false,eye:false,compass:false,crown:false,fragment:!!s.wilds?.fragment,...Object.fromEntries([...Object.keys(extraArtifacts),...Object.keys(workshopTalents).map(id=>'talent_'+id),...chronicleChests.map(([id])=>'cache_'+id),...Object.keys(surveys).map(id=>'survey_'+id)].map(id=>[id,false]))}})){
   const obj=s[key]??={}
   if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error('Ungültige Reisedaten')
   for(const [id,base] of Object.entries(defaults)){
@@ -67,8 +68,8 @@ export function travel(s,meters,region){
  if(!Number.isFinite(meters)||meters<=0)return
  const v=s.survival
  v.temperature=Object.hasOwn(climate,region)?climate[region]:20
- const cold=v.temperature<0&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&!['moon','lattice'].includes(s.rpg.armor)
- const hot=v.temperature>=35&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&s.rpg.armor!=='tempest'
+ const cold=v.temperature<0&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&!['moon','lattice','aeth_frost_armor','aeth_peak_armor'].includes(s.rpg.armor)
+ const hot=v.temperature>=35&&!s.artifacts.eye&&!s.artifacts.talent_trail3&&!['tempest','aeth_sun_armor','aeth_dragon_armor'].includes(s.rpg.armor)
  v.food=Math.max(0,v.food-meters*(cold?2:1)/(s.artifacts.heart?32:16)*(s.artifacts.astral_cloak ? .8 : 1)*(s.artifacts.talent_trail1 ? .9 : 1))
  v.water=Math.max(0,v.water-meters*(hot?2:1)/12*(s.artifacts.trail_lantern ? .8 : 1)*(s.artifacts.talent_trail2 ? .9 : 1))
  v.buff=Math.max(0,v.buff-meters)
@@ -88,7 +89,9 @@ export function marketRegion(s,region){
  return Object.hasOwn(regionalMarkets,region)&&(region===current||region==='green'||s.wilds?.visited?.includes(region)||(['coast','peak'].includes(region)&&s.journey?.[region]?.won))?region:current
 }
 export function regionalPrice(s,id,region){
- const market=regionalMarkets[marketRegion(s,region)]
+ const selected=marketRegion(s,region)
+ if(region!=null&&region!==selected)return null
+ const market=regionalMarkets[selected]
  if(!market[1].includes(id)||!Object.hasOwn(goods,id)||!goods[id][1])return null
  const discount=.15+(s.artifacts.artisan_seal ? .1 : 0)+(s.artifacts.talent_trade1 ? .05 : 0)+(s.artifacts.talent_trade2 ? .05 : 0)
  return Math.max(Math.floor(goods[id][1]/2)+1,Math.ceil(goods[id][1]*(1-discount)))
@@ -96,7 +99,7 @@ export function regionalPrice(s,id,region){
 const avatarLevel=s=>progress(Number.isFinite(s.xp)&&s.xp>=0?s.xp:0).level
 export function transact(s,action,id,region){
  const v=s.survival,a=s.artifacts
- let cost={},reward={},effect={},flag=null,gear=null
+ let cost={},reward={},effect={},flag=null,gear=null,xp=0,treasure=0
  if(action==='buy'||action==='sell'){
   const price=Object.hasOwn(goods,id)&&goods[id][1]
   if(!price)return false
@@ -106,6 +109,12 @@ export function transact(s,action,id,region){
   const price=regionalPrice(s,id,region)
   if(!price)return false
   cost={coins:price};reward={[id]:1}
+ }else if(action==='survey'&&Object.hasOwn(surveys,id)){
+  flag='survey_'+id
+  if(a[flag]||!surveyed(s,id))return false
+  const entry=surveys[id]
+  reward={[entry.material]:2,essence:entry.essence,coins:entry.coins}
+  xp=entry.xp;treasure=entry.treasure
  }else if(action==='commission'&&Object.hasOwn(regionalCommissions,id)){
   if(s.rpg.owned.includes(id))return false
   const [price,materials]=regionalCommissions[id]
@@ -148,8 +157,12 @@ export function transact(s,action,id,region){
  for(const [k,n] of Object.entries(cost))if(!Number.isSafeInteger(bag(s,k)[k])||bag(s,k)[k]<n)return false
  const changes=Object.entries({...cost,...reward}).map(([k])=>[bag(s,k),k,bag(s,k)[k]-(cost[k]||0)+(reward[k]||0)])
  if(changes.some(([,k,n])=>!Number.isSafeInteger(n)||n<0))return false
+ if(xp&&(!Number.isSafeInteger(s.xp)||s.xp<0||!Number.isSafeInteger(s.xp+xp)))return false
+ if(treasure&&(!Number.isSafeInteger(s.rpg.treasure)||s.rpg.treasure<0||!Number.isSafeInteger(s.rpg.treasure+treasure)))return false
  for(const [b,k,n] of changes)b[k]=n
  Object.assign(v,effect)
+ if(xp)s.xp+=xp
+ if(treasure)s.rpg.treasure+=treasure
  if(flag)a[flag]=true
  if(gear)s.rpg.owned.push(gear)
  return true
@@ -172,6 +185,7 @@ export function economyPage(page,arg,api){
   return btn(label,()=>{
    if(!transact(s,action,id,page==='market'?arg:undefined))return toast(['rest','use','inn'].includes(action)?'Vorrat fehlt oder Figur bereits versorgt.':'Dafür fehlen noch Ressourcen.')
    save()
+   api.hud?.()
    go(page,arg,true)
    toast('✓ '+label)
   },'soft')
@@ -187,6 +201,11 @@ export function economyPage(page,arg,api){
    const ready=levelGap===0&&pointGap===0
    const missing=[levelGap>0?levelGap+' '+(levelGap===1?'Stufe':'Stufen'):'',pointGap>0?pointGap+' '+(pointGap===1?'Schatzpunkt':'Schatzpunkte'):''].filter(Boolean).join(' · ')
    html+=card('<h4>'+name+'</h4><p>'+milestoneItems[item][1]+' · '+list(bonus)+'</p><small>Stufe '+level+' · '+points+' Schatzpunkte</small>'+ (done?'<p>✓ Erhalten</p>':ready?button('Garantierte Beute erhalten','chronicle',id):'<p>Noch erforderlich: '+missing+'</p>'))
+  }
+  html+=card('<h3>Regionale Feldberichte</h3><p>Erkunde die virtuelle Welt und hole einmalig feste Belohnungen ab. Keine Frist, keine realen Aufgaben.</p>')
+  for(const [id,entry] of Object.entries(surveys)){
+   const done=s.artifacts['survey_'+id],ready=surveyed(s,id)
+   html+=card('<h4>'+entry.name+'</h4><p>'+surveyHint(id)+'</p><small>'+entry.xp+' XP · '+entry.treasure+' Schatzpunkte · '+list({[entry.material]:2,essence:entry.essence,coins:entry.coins})+'</small>'+(done?'<p>✓ Erhalten</p>':ready?button('Feldbericht abgeben','survey',id):'<p>Region noch nicht erkundet</p>'))
   }
   html+=card('<h3>Werkstatt-Talentbäume</h3><p>Zusätzliche freiwillige Spezialisierungen für die Spielfigur. Sie kosten Essenz und verändern keine Kampftalentpunkte.</p>')
   for(const [id,[name,branch,level,price,dep,desc]] of Object.entries(workshopTalents)){
@@ -206,7 +225,7 @@ export function economyPage(page,arg,api){
     html+=card('<h4>'+name+'</h4><p>'+list(cost)+' → '+list(result)+'</p>'+button(name,'craft',id))
    }
   }else html+=card('<h3>Im Gepäck</h3><p>'+list({wood:s.wood,stone:s.stone,...s.rpg.materials,...s.pack})+'</p>'+
-   '<small>Bei Frost schützen Mondstahl-Rüstung oder Kristallmantel, bei Hitze die Windweste. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
+   '<small>Bei Frost schützen Mondstahl, Kristallmantel, Eislicht- und Wolkenbund-Gewand; bei Hitze Windweste, Sonnenchor- und Glutstern-Gewand. Talsiegel aus Erlebnissen kannst du am Feuer eintauschen.</small>'+row(nav('Schmiede','forge'),nav('Ausrüstung','gear'),nav('Dauerquests','daily')))
  }else if(page==='market'){
   const region=marketRegion(s,arg),[merchant,stock]=regionalMarkets[region]
   html+=card('<h3>'+merchant+'</h3><p>Regionale Spezialitäten zu festen Preisen. Erkunden oder freigeschaltete Reiseorte besuchen, um weitere Händler kennenzulernen.</p>'+row(...Object.entries(regionalMarkets).filter(([id])=>marketRegion(s,id)===id).map(([id,[name]])=>nav(name,'market',id))))
