@@ -35,17 +35,21 @@ export function makeRegionalAsset(kind,region,{low=false,side=1}={}){
    box(p.trim,s*1.52,1.28,-1.48,.15,2.12,.13);
    const len=Math.hypot(half,roofRise), angle=Math.atan2(roofRise,half);
    box(p.roof,s*half/2,wallH+roofRise/2,0,len,.16,3.36,-s*angle);
-   if(!low)for(const z of both){
+   for(const z of both){
+    // Retain windows at low detail; only the fine mullions are optional.
     box(p.metal,s*.96,1.46,z*1.48,.72,.83,.09);
     box(p.light,s*.96,1.46,z*1.54,.56,.67,.06);
-    box(p.trim,s*.96,1.46,z*1.58,.045,.67,.04);
-    box(p.trim,s*.96,1.46,z*1.58,.56,.045,.04);
+    if(!low){
+     box(p.trim,s*.96,1.46,z*1.58,.045,.67,.04);
+     box(p.trim,s*.96,1.46,z*1.58,.56,.045,.04);
+    }
    }
   }
-  // Fill the gable from below, with no gaps in the roof profile.
-  for(let i=0;i<8;i++){
-   const f=(i+.5)/8;
-   box(p.wall,0,wallH+f*roofRise,0,3.16*(1-i/8),roofRise/8,2.84);
+  // Narrow upper courses remain inside the roof profile instead of
+  // projecting through the roof at the ridge. Same silhouette in both LODs.
+  for(let i=0;i<12;i++){
+   const f=(i+.5)/12;
+   box(p.wall,0,wallH+f*roofRise,0,Math.max(.05,Math.min(3.24,2*half*(1-(i+1)/12)+.07)),roofRise/12,2.84);
   }
   box(p.roof,0,wallH+roofRise+.08,0,.19,.19,3.45);
   box(p.trim,0,.98,1.51,.85,1.66,.13);
@@ -108,7 +112,7 @@ export function makeRegionalAsset(kind,region,{low=false,side=1}={}){
   box(p.wall,0,.64,0,2.62,.36,2.62);
   box(p.roof,0,3.47,0,1.34,5.30,1.34,0,Math.PI/4);
   box(p.metal,0,6.15,0,1.68,.22,1.68);
-  gem(p.light,0,7.15,0,.64,.85,.64);
+  gem(p.light,0,7.08,0,.64,.85,.64);
   if(!low)for(const s of both){
    box(p.metal,s*.97,3.45,0,.09,3.25,.25);
    box(p.light,0,3.45,s*.97,.25,3.25,.09);
@@ -126,9 +130,32 @@ export function emitRegionalAsset(place,asset,{x=0,y=0,z=0,yaw=0}={}){
  return true;
 }
 // Unsupported kinds return false so the original builder remains the fallback.
+// Hub terrain is not flat. Extend just the base down to sampled foundation
+// corners and align the gate pair to one shared terrain datum. All upper parts
+// and the existing WORLD collision radius are otherwise unchanged.
 export function drawRegionalHubAsset(place,height,point,hub=point?.hub,low=false){
- if(!point||!hub||typeof height!=='function'||![point.x,point.z,hub.x].every(Number.isFinite))return false;
+ if(typeof place!=='function'||!point||!hub||typeof height!=='function'||![point.x,point.z,hub.x].every(Number.isFinite))return false;
  const asset=makeRegionalAsset(point.kind,hub.id,{low,side:point.x<hub.x?-1:1});
  if(!asset||!Number.isFinite(point.r)||asset.radius>point.r)return false;
- return emitRegionalAsset(place,asset,{x:point.x,y:height(point.x,point.z),z:point.z});
+ const {x,z}=point,ground=height(x,z),base=asset.parts[0];
+ const samples=[ground];
+ for(const a of [-1,1])for(const b of [-1,1])samples.push(height(x+a*base.w/2,z+b*base.d/2));
+ let datum=ground;
+ if(point.kind==='gate'){
+  // The actual authored gate halves are 7 m apart. Other layouts keep
+  // their original builder; never assume a new geography or alter a road.
+  if(Math.abs(Math.abs(x-hub.x)-3.5)>1e-6)return false;
+  const road=[];
+  for(let i=0;i<=14;i++)road.push(height(hub.x-3.5+i*.5,z));
+  if(!road.every(Number.isFinite))return false;
+  datum=Math.max(...road);
+ }
+ if(!samples.every(Number.isFinite)||!Number.isFinite(datum))return false;
+ const bottom=Math.min(...samples),top=datum+base.y+base.h/2;
+ // Extremely uneven or malformed terrain belongs to WORLD, not this kit.
+ // Reject before emitting any primitives so the old builder can take over.
+ if(Math.max(...samples,datum)-bottom>.65||top<=bottom)return false;
+ const foundation=Object.freeze({...base,y:(bottom+top)/2-datum,h:top-bottom});
+ const fitted={...asset,parts:[foundation,...asset.parts.slice(1)]};
+ return emitRegionalAsset(place,fitted,{x,y:datum,z});
 }
