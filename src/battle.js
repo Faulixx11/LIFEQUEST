@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {signatures} from './forge.js'
 import {progress} from './archive.js'
+import {biomeAt} from './wilds.js'
+import {creatureCatalog,newPactIds,habitatVariant,creaturePattern,fieldObservation} from './creature-catalog.js'
+import {buildCatalogModel} from './creature-models.js'
 
 // The groups in these models are rigid animation bones. Combine their coloured
 // surfaces once per bone so the antlers and individual leaves cost two draws.
@@ -36,12 +39,15 @@ const traits={
   drake:[9,'Feuer','Glutfunke','power','jump',1.17,'Sonnenkamm'],
   mini:[8,'Mond','Geweihlicht','power','run',1.18,'Vollmondhirsch']
 }
-export const pactIds=Object.keys(traits)
+Object.assign(species,creatureCatalog)
+export const pactIds=[...Object.keys(traits),...newPactIds]
+const isBoss=type=>type==='boss'||type==='mini'||!!creatureCatalog[type]?.bossTier
+const isDiscoverable=type=>Object.hasOwn(traits,type)||Object.hasOwn(creatureCatalog,type)
 for(const [id,[level,element,ability,effect,perk,multiplier,form]] of Object.entries(traits))
   Object.assign(species[id],{level,element,ability,effect,perk,multiplier,form})
 export function activeBond(s){
   const id=s.rpg?.pet?.slice(7)
-  if(!id||s.rpg.pet!=='aether_'+id||!traits[id]||!s.fauna?.bonds?.[id])return null
+  if(!id||s.rpg.pet!=='aether_'+id||!pactIds.includes(id)||!s.fauna?.bonds?.[id])return null
   return {id,...species[id],level:s.fauna.bonds[id].level}
 }
 export function travelBoost(s,perk){
@@ -51,7 +57,7 @@ export function travelBoost(s,perk){
 export function faunaPet(s){
   const bond=activeBond(s)
   if(!bond)return null
-  const holder=new T.Group(),{root,pose}=creature(holder,bond.id)
+  const holder=new T.Group(),{root,pose,setEvolution}=creature(holder,bond.id)
   const scale=(bond.id==='mini'?.26:bond.id==='golem'?.37:.5)
   root.position.y=-bond.h*scale
   const crown=sculpt(group(holder,0,.68,0),p=>{
@@ -60,7 +66,8 @@ export function faunaPet(s){
   })
   holder.userData.tick=t=>{
     const level=s.fauna.bonds[bond.id].level
-    crown.visible=level>=3
+    crown.visible=level>=3&&!setEvolution
+    setEvolution?.(level)
     crown.rotation.y=t*1.7
     pose(t,false,0,0,0,0,1,scale*(1+.035*(level-1)))
   }
@@ -110,7 +117,9 @@ function sculpt(bone,make){
 }
 
 export function creature(parent,type,aspect){
-  const root=group(parent),torso=group(root),head=group(torso)
+  const root=group(parent)
+  if(Object.hasOwn(creatureCatalog,type))return buildCatalogModel(root,creatureCatalog[type],group,sculpt)
+  const torso=group(root),head=group(torso)
   const sides=[-1,1],wings=[],arms=[],stones=[],pendants=[]
   const gold=0xefbc61,pale=0xffedb6,ink=0x112036,aqua=0x6affed,fern=0x1e7661,teal=0x12474c
   const kind=species[type],boss=type==='boss'
@@ -565,8 +574,14 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   particle(ball,aqua,1,cover,.18,true)
   for(let i=0;i<2;i++)particle(halo,aqua,1.024,cover,.87).rotation.x=i===0?PI*.5:.69
   cover.visible=false
-  function add(type,x,z,{scale=1}={}){
+  function add(type,x,z,options={}){
+    const {scale=1}=options
     if(off||!Object.hasOwn(species,type))return
+    // field.stream passes the original descriptor; authored encounters do not.
+    if(!dungeon&&!chapter&&options.variant!==false&&options.type===type&&options.x===x&&options.z===z){
+      const seed=s.wilds?.seed
+      type=habitatVariant(type,(typeof options.biome==='string'?options.biome:biomeAt(x,z,seed).id),x,z,seed)
+    }
     const model=creature(root,type,type==='boss'?chapter?.id:null),p=model.root.position
     let k=type==='boss'&&chapter?{...species.boss,name:chapter.boss+' · '+chapter.hall,tint:chapter.id==='coast'?0x98edff:0xffac45}:species[type]
     const factor=clamp(Number(scale)||1,.7,3)
@@ -574,10 +589,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     k={...k,level:Math.max(1,Math.round(level*factor)),hp:Math.round(k.hp*factor),damage:Math.round(k.damage*Math.sqrt(factor))}
     p.set(x,height(x,z),z)
     model.root.traverse(o=>{if(o.geometry){track(o.geometry);track(o.material)}})
-    const shadow=particle(base,0x15122e,type==='boss'?1.5:type==='golem'?.9:.6,model.root,.26)
+    const shadow=particle(base,0x15122e,isBoss(type)?1.5:type==='golem'?.9:.6,model.root,.26)
     shadow.renderOrder=0;shadow.rotation.x=-PI/2;shadow.position.y=.044
     const e={...model,type,k,p,home:p.clone(),hp:k.hp,phase:1,wind:null,lock:0,freeze:0,
-      combo:0,active:false,seed:x*2.37+z,flash:0,opening:0,age:0}
+      combo:0,active:false,seed:x*2.37+z,flash:0,opening:0,age:0,observation:0}
     enemies.push(e)
     model.pose(0,false,0,0,0,0,1,.04)
     return model.root
@@ -616,30 +631,31 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function resetEnemy(e){
     endWind(e)
     e.hp=e.k.hp;e.p.copy(e.home);e.active=false;e.phase=1
-    e.combo=e.freeze=e.flash=e.opening=e.lock=0
+    e.combo=e.freeze=e.flash=e.opening=e.lock=e.observation=0
   }
   function spellHit(e,amount,ice=false){
     if(e.hp<=0||off)return
     e.active=true;e.flash=.115
     const exposed=e.opening>0
     const element=e.k.element
-    const affinity=ice?(['Feuer','Blatt'].includes(element)?1.4:['Licht','Wasser'].includes(element)?.75:1):(['Licht','Wasser'].includes(element)?1.2:1)
-    const damage=Math.round(amount*(exposed?1.32:1)*affinity)
+    const affinity=e.k.affinity?.[ice?0:1]??(ice?(['Feuer','Blatt'].includes(element)?1.4:['Licht','Wasser'].includes(element)?.75:1):(['Licht','Wasser'].includes(element)?1.2:1))
+    const guard=exposed?1:e.k.guard??1
+    const damage=Math.max(1,Math.round(amount*(exposed?1.32:1)*affinity*guard))
     e.hp=max(0,e.hp-damage)
     const at=e.p.clone();at.y+=e.k.h
     burst(at,ice?frost:exposed?amber:aqua,6,.63)
     if(!e.hp){
       endWind(e);enemies.splice(enemies.indexOf(e),1)
-      burst(at,e.k.tint,e.type==='boss'?38:17,e.type==='boss'?4.2:1.55)
+      burst(at,e.k.tint,isBoss(e.type)?38:17,isBoss(e.type)?4.2:1.55)
       wave(e.p,e.k.tint,2)
       const y=e.p.y
       e.root.userData.retiring=true
       fx(e.root,.51,(p,o)=>{o.position.y=y+p*.68;o.scale.setScalar(1-p*p);o.rotation.y+=.1},()=>release(e.root))
-      if(s.fauna&&traits[e.type]&&!s.fauna.seen.includes(e.type))s.fauna.seen.push(e.type)
+      if(s.fauna&&isDiscoverable(e.type)&&!s.fauna.seen.includes(e.type))s.fauna.seen.push(e.type)
       const pet=activeBond(s)
       if(pet&&pet.level<5){
         const b=s.fauna.bonds[pet.id]
-        b.xp+=e.type==='boss'||e.type==='mini'?3:1
+        b.xp+=isBoss(e.type)?3:1
         while(b.xp>=2&&b.level<5){
           b.xp=b.level===4?0:b.xp-2;b.level++
           if(b.level===3)s.fauna.visual++
@@ -651,15 +667,15 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       return
     }
     if(ice){
-      e.freeze=(skill('frost')?2.36:1.36)*(e.type==='boss'||e.type==='mini'?.31:1)
-      if(e.type!=='boss'&&e.type!=='mini'){endWind(e);e.lock=.48}
+      e.freeze=(skill('frost')?2.36:1.36)*(isBoss(e.type)?.31:1)
+      if(!isBoss(e.type)){endWind(e);e.lock=.48}
     }
-    if(e.type==='boss'||e.type==='mini'){
+    if(isBoss(e.type)){
       const phase=e.hp<e.k.hp*.31?3:e.hp<e.k.hp*.68?2:1
       if(phase>e.phase){
         e.phase=phase;e.lock=.66;e.opening=0;endWind(e)
         wave(e.p,amber,3.8,.58);burst(at,amber,19,2)
-        toast(e.type==='mini'?(phase===2?'Sylvar ruft drei Mondlichter. Verlasse die Kreise.':'Vollmond · Im Ring bleibt die Mitte sicher.'):chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
+        toast(e.k.bossTier?(e.k.name+' · Phase '+phase+' · '+creaturePattern(e.type,phase,0).warning):e.type==='mini'?(phase===2?'Sylvar ruft drei Mondlichter. Verlasse die Kreise.':'Vollmond · Im Ring bleibt die Mitte sicher.'):chapter?.technique??(phase===2?'Elyr ruft die Wurzeln. Weiche den Kreisen aus.':'Letzte Phase · Im Ring bleibt die Mitte sicher.'))
       }
     }
   }
@@ -726,10 +742,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
           if(pet.effect==='stamina')stamina=min(100,stamina+8+n*2)
           if(pet.effect==='mana')mana=min(100,mana+7+2*n)
           if(pet.effect==='haste')cooldowns[1]=max(0,cooldowns[1]-.4-.12*n)
+          if(pet.effect==='focus')cooldowns[2]=max(0,cooldowns[2]-.65-.18*n)
+          if(pet.effect==='ward'){shield=max(shield,.25+.07*n);mana=min(100,mana+4+n)}
+          if(pet.effect==='renew'){hp=min(maxHp,hp+1+n);stamina=min(100,stamina+5+n)}
           burst(target,pet.tint,8,1.12)
           wave(player,pet.tint,1.65)
         }
-        spellHit(e,(12+bonus('power')+.24*magic)*(charged?1.5:1)+(pet?pet.level+(pet.effect==='power'?7:2):0))
+        spellHit(e,(12+bonus('power')+.24*magic)*(charged?1.5:1)+(pet?pet.level+(pet.effect==='power'?7:pet.effect==='echo'&&e.opening>0?10:2):0))
       })
     }else if(index===1){
       const radius=role==='Elementalist'?8:6
@@ -781,22 +800,23 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       (Array.isArray(solved)&&solved.length<3&&(player.z>2)!==(e.p.z>2)))
   }
   function warn(e){
-    const stag=e.type==='mini',boss=e.type==='boss'||stag,turn=e.combo++,hard=bonus('difficulty')>=1.2,legend=bonus('difficulty')>=1.5
-    const tide=boss&&!stag&&chapter?.id==='coast',storm=boss&&!stag&&chapter?.id==='peak'
+    const stag=e.type==='mini',boss=isBoss(e.type),turn=e.combo++,hard=bonus('difficulty')>=1.2,legend=bonus('difficulty')>=1.5
+    const custom=creaturePattern(e.type,e.phase,turn)
+    const tide=e.type==='boss'&&chapter?.id==='coast',storm=e.type==='boss'&&chapter?.id==='peak'
     const donut=stag&&e.phase>=2?turn%2===0:tide?turn%2===0:boss&&!storm&&e.phase===3&&turn%3===2
     const rain=storm||!donut&&(boss&&e.phase>=2&&turn%3===1||stag&&e.phase>1||e.type==='drake'||hard&&turn%2===1)
-    const ranged=['owl','ray','wisp','slime'].includes(e.type)||rain||boss&&dist(player,e.p)>4.6&&!donut
-    const radius=storm?1.64:tide&&donut?8.7:donut?6.6:rain?2.16:ranged?(boss?2.36:1.72):boss?4.8:3.98
-    const inner=donut?tide?3.5-e.phase*.39:2.53:0
-    const duration=(legend?.8:hard?.91:1)*(storm?1.77-e.phase*.17:boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09)
+    const ranged=custom?.ranged??(['owl','ray','wisp','slime'].includes(e.type)||rain||boss&&dist(player,e.p)>4.6&&!donut)
+    const radius=custom?.radius??(storm?1.64:tide&&donut?8.7:donut?6.6:rain?2.16:ranged?(boss?2.36:1.72):boss?4.8:3.98)
+    const inner=custom?.inner??(donut?tide?3.5-e.phase*.39:2.53:0)
+    const duration=(legend?.8:hard?.91:1)*(custom?.duration??(storm?1.77-e.phase*.17:boss?(rain?1.39:donut?1.64:1.23):e.type==='golem'?1.39:1.09))
     const cross=storm&&e.phase===3&&turn%2===0
-    const warning=stag?(donut?'Mondring · Zur Mitte!':rain?'Mondlichter · Kreise verlassen!':'Geweihlicht · Ausweichen!'):e.type==='drake'?'Glutfächer · Kreise verlassen!':storm?cross?'Blitzkreuz · Schräg ausweichen!':'Blitzreihe · Linie verlassen!':tide?donut?'Flutring · Unter die Flügel!':'Ebbe · Weg vom Leuchten!':donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!'
+    const warning=custom?.warning??(stag?(donut?'Mondring · Zur Mitte!':rain?'Mondlichter · Kreise verlassen!':'Geweihlicht · Ausweichen!'):e.type==='drake'?'Glutfächer · Kreise verlassen!':storm?cross?'Blitzkreuz · Schräg ausweichen!':'Blitzreihe · Linie verlassen!':tide?donut?'Flutring · Unter die Flügel!':'Ebbe · Weg vom Leuchten!':donut?'Dornring · In die Mitte!':rain?'Wurzelfächer · Kreis verlassen!':ranged?'Lichtfall · Ausweichen!':'Erschütterung · Zurück!')
     const marker=group(root),geo=[],points=[]
-    const pattern=storm||legend&&rain?[-2,-1,0,1,2]:rain?[-1,0,1]:[0]
+    const pattern=custom?.offsets??(storm||legend&&rain?[-2,-1,0,1,2]:rain?[-1,0,1]:[0])
     if(cross)pattern.push(3,4,5,6)
     for(const n of pattern){
       const pos=(ranged?player:e.p).clone()
-      const a=Math.atan2(e.p.z-player.z,e.p.x-player.x)
+      const a=Math.atan2(e.p.z-player.z,e.p.x-player.x)+(custom?.angle??0)
       if(storm){
         const offset=n>2?[-2,-1,1,2][n-3]:n
         if(n>2||!cross&&e.phase>1&&turn%2===1)pos.z+=offset*3
@@ -806,7 +826,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       }
       pos.y=height(pos.x,pos.z)
       const g=group(marker,pos.x,pos.y+.076,pos.z)
-      const colour=stag?0xffba57:storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
+      const colour=custom?e.k.tint:stag?0xffba57:storm?0xffbe38:tide?0x78edff:donut?0xff5eb9:0xff5338
       const surface=(inr,outr,alpha)=>{
         let ring=track(new T.RingGeometry(inr,outr,52,dungeon?1:6));geo.push(ring)
         ring.rotateX(-PI/2)
@@ -839,33 +859,43 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
           bolt.position.copy(item.pos);bolt.position.y+=5
           fx(bolt,.26,(p,m)=>m.scale.set(.55*(1-p),5,.55*(1-p)))
         }
-        wave(item.pos,e.type==='boss'&&chapter?e.k.tint:fire,w.radius,.27)
-        burst(item.pos,fire,e.type==='boss'?16:9,w.radius*.6)
+        wave(item.pos,e.k.pattern||e.type==='boss'&&chapter?e.k.tint:fire,w.radius,.27)
+        burst(item.pos,e.k.pattern?e.k.tint:fire,isBoss(e.type)?16:9,w.radius*.6)
       }
     }
     if(progress>=1){
       endWind(e)
-      e.opening=e.type==='boss'||e.type==='mini'?.96:.61
-      e.lock=(e.type==='boss'?1.66-e.phase*.176:1.54)
+      e.opening=isBoss(e.type)?.96:e.k.guard?1.05:.61
+      e.lock=(isBoss(e.type)?1.66-e.phase*.176:1.54)
       if(!hurt)sound('step')
     }
     return progress
   }
   function updateEnemy(e,dt){
-    const {p,root:o,type,k}=e,boss=type==='boss'||type==='mini'
+    const {p,root:o,type,k}=e,boss=isBoss(type)
     const d=dist(player,p)
     o.visible=d<43
     if(!o.visible&&!e.active)return
     e.age+=dt;e.flash=max(0,e.flash-dt)
     const blocked=gated(e)
-    if(!blocked&&(d<13||e.active)&&traits[type]&&s.fauna&&!s.fauna.seen.includes(type)){
+    if(!blocked&&(d<13||e.active)&&isDiscoverable(type)&&s.fauna&&!s.fauna.seen.includes(type)){
       s.fauna.seen.push(type);save()
       toast(k.name+' gesichtet · Bestiarium')
     }
-    if(!e.active&&d<k.reach&&!blocked){
+    // Non-hostile research: remain in the observation band without casting.
+    if(k.model&&!boss&&s.fauna){
+      const {range,seconds}=fieldObservation(k,activeBond(s))
+      const observed=s.fauna.observed??(s.fauna.observed=[])
+      if(!e.active&&!blocked&&d>=(k.behavior==='territorial'?5.2:3.2)&&d<=range&&Math.abs(player.y-p.y)<3&&casting===0&&!observed.includes(type)&&!s.bestiary?.includes(type)){
+        e.observation+=dt
+        if(e.observation>=seconds){observed.push(type);save();toast(k.name+' beobachtet · Runensiegel verfügbar')}
+      }else e.observation=0
+    }
+    const trigger=k.model&&!boss?(k.behavior==='territorial'?5:3):k.reach
+    if(!e.active&&d<trigger&&!blocked){
       e.active=true;e.lock=boss?1.29:.42
       if(boss){
-        toast(type==='mini'?'Sylvar · Weiche dem Geweihlicht aus und nutze die Pause.':chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
+        toast(k.bossTier?k.name+' · '+creaturePattern(type,1,0).warning:type==='mini'?'Sylvar · Weiche dem Geweihlicht aus und nutze die Pause.':chapter?.technique??'Elyr erwacht · Triff den Wächter direkt nach seinem Zauber.')
         wave(p,amber,5,.9);burst(p.clone().add(vec(0,2,0)),aqua,18,2.4)
       }
     }
@@ -882,14 +912,15 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       else if(e.opening===0){
         if(!e.lock&&(d<k.range||boss&&d<11.95&&e.combo%2===1))warn(e)
         else {
-          const orbit=type==='crab'?2.8*sin(t*1.8):['wisp','ray','owl'].includes(type)?1.6*sin(t*1.6):0
-          let speed=d>k.range*.52?k.pace:d<(boss?2.04:.75)?-1.6:0
+          const orbit=k.behavior==='orbit'?2.4*sin(t*1.7):k.behavior==='skittish'?1.6*sin(t*2.5):type==='crab'?2.8*sin(t*1.8):['wisp','ray','owl'].includes(type)?1.6*sin(t*1.6):0
+          let speed=d>k.range*.52?k.pace:d<(boss?2.04:k.behavior==='skittish'?2.2:.75)?-1.6:0
           if(type==='slime'||type==='hare')speed*=.75+max(0,sin(t*7.6))*.68
+          if(k.behavior==='sentinel')speed*=.66
           if(boss)speed*=1+.162*(e.phase-1)
           let x=sin(angle)*speed+cos(angle)*orbit,z=cos(angle)*speed-sin(angle)*orbit
           for(const other of enemies){
             if(e===other)continue
-            const gap=dist(p,other.p),w=boss||other.type==='boss'?2.21:1.46
+            const gap=dist(p,other.p),w=boss||isBoss(other.type)?2.21:1.46
             if(gap<w&&gap>.001){x+=(p.x-other.p.x)*(w-gap)*2/gap;z+=(p.z-other.p.z)*(w-gap)*2/gap}
           }
           if(dungeon&&boss&&e.home.z<=-10&&p.z+z*dt>-6.7)z=min(0,z)
@@ -897,9 +928,14 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         }
       }
     }else{
-      const dx=e.home.x+sin(t*.72)*.89-p.x,dz=e.home.z+cos(t*.41)*.46-p.z
-      if(!boss&&hypot(dx,dz)>.13)move(p,dx*dt*.61,dz*dt*.61)
-      o.rotation.y=.37*sin(t*.73)
+      const roam=k.behavior==='sentinel'?.2:k.behavior==='orbit'?1.8:1
+      let dx=e.home.x+sin(t*.72)*.89*roam-p.x,dz=e.home.z+cos(t*.41)*.46*roam-p.z
+      if(!blocked&&d>3&&d<9&&dist(p,e.home)<3){
+        const pace=k.behavior==='curious'&&d>5.5?.7:k.behavior==='skittish'&&d<5?-.95:0
+        if(pace){dx=(player.x-p.x)*pace/d;dz=(player.z-p.z)*pace/d}
+      }
+      if(!boss&&hypot(dx,dz)>.13){move(p,dx*dt*.61,dz*dt*.61);moving=!!k.model}
+      o.rotation.y=k.behavior==='curious'&&d<9?Math.atan2(player.x-p.x,player.z-p.z):.37*sin(t*.73)
     }
     p.y=height(p.x,p.z)
     e.pose(t,moving,charge,e.opening,e.freeze,e.flash,e.phase,min(1,.26+e.age*2.35))
@@ -955,8 +991,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function status(){
     const e=nearest()
     return {hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
-      target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:e.type==='boss'||e.type==='mini',phase:e.phase,distance:dist(player,e.p),
-        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':'')}:null}
+      target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),
+        warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/fieldObservation(e.k,activeBond(s)).seconds))+' %':e.k.guard?'Runenmantel · Auf Öffnung warten':'')}:null}
   }
   function clear(){
     off=true;root.removeFromParent();flush()
