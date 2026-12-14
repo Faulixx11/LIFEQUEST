@@ -6,11 +6,11 @@ Related: #2, integration contract #18. This is the WORLD-owned half of the seaml
 
 - Silver Coast: authored lighthouse (approximately 14 m high), four coastal houses, beacon and dungeon arch.
 - Stormpeak: two alpine towers, two lodges, two beacons and mountain arch.
-- Eldoria: two archive buildings, two map obelisks, two houses, beacon and archive arch. New fixed atlas district; 24 biomes in total.
+- Eldoria: two archive buildings, two map obelisks, two houses, beacon and archive arch. New fixed atlas district using the existing ruins habitat (23 registered biomes retained). A dedicated Eldoria biome awaits the CREATURES habitat contract.
 - 25 authored collision-bearing structures across the three hubs. They are inserted into the existing terrain/prop meshes by chunk; no new renderer, external assets or runtime dependency.
 - A deterministic terrain blend creates a gently shaped hub surface over a 27 m core, tapering into the existing terrain by 48 m. The road remains continuous. Procedural scenery is kept out of the hub and random roaming encounters out of its immediate core, while scripted encounters remain INTEGRATION's responsibility.
 - Each hub retains an existing-style camp interaction at its anchor. Legacy camp IDs are retained for coast and peak. The Eldoria fallback scene uses the same authored buildings and a compatible local layout; it no longer silently falls back to the coast.
-- All existing procedural biome selections outside the new fixed Eldoria district are preserved. Previously uncollected points in redesigned districts may relocate or disappear; collected and visited arrays, seed and save schema are not rewritten.
+- All existing procedural biome selections outside the new fixed Eldoria district are preserved. The first CI pass exposed the missing CREATURES habitat registration for a new biome ID; WORLD therefore deliberately keeps the existing biome registry, without modifying foreign code. The district identity remains eldoria through chapterHubs. Previously uncollected points in redesigned districts may relocate or disappear; collected and visited arrays, seed and save schema are not rewritten.
 
 ## Coordinate contract for INTEGRATION (#18)
 
@@ -21,7 +21,7 @@ Related: #2, integration contract #18. This is the WORLD-owned half of the seaml
 | eldoria | 576 | -374 | 0,12 | 0,-18 |
 
 `src/world-hubs.js` exports:
-- `chapterHubs`: immutable array of three authored hub definitions; `x,z` are atlas origins; `structures` and `reserved` use local coordinates.
+- `chapterHubs`: immutable array of three authored hub definitions; `biome` is the currently registered habitat ID (Eldoria uses `ruins`); `x,z` are atlas origins; `structures` and `reserved` use local coordinates.
 - `chapterWorldPoint(id,x,z)` / `chapterLocalPoint(id,x,z)`: reversible coordinate translation returning `{x,z}` or null for unknown/invalid inputs. No permission is implied.
 - `chapterHubAt(x,z,radius=30)`: hub descriptor or null. This locates the chapter core, not the entire biome.
 - `hubStructuresInChunk(i,j)`: world-space authored geometry ownership; one owner per structure, even when its footprint crosses a cell seam.
@@ -39,7 +39,7 @@ No changes to field.js, main.js, world.js, chapter registration or save schema o
 
 ## Verification
 
-New `tests/world-hubs.test.js` validates reversible chapter coordinates, valid points with three seeds, connected paths inside each hub via flood fill, a 1,728 m sampled road route with bounded streaming, authored primitives/collision and legacy Eldoria fallback. Updated WORLD atlas regression to 24 biomes and Eldoria's waypoints. The road test reports CPU chunk generation time, not browser FPS. Real keyboard/touch playthrough, GPU frame time, long-distance precision and end-to-end saves across story hubs remain outstanding.
+New `tests/world-hubs.test.js` validates reversible chapter coordinates, valid points with three seeds, connected paths inside each hub via flood fill, a 1,728 m sampled road route with bounded streaming, authored primitives/collision and legacy Eldoria fallback. Updated WORLD atlas regression to cover Eldoria's fixed anchor and waypoints while retaining 23 registered biomes. The road test reports CPU chunk generation time, not browser FPS. Real keyboard/touch playthrough, GPU frame time, long-distance precision and end-to-end saves across story hubs remain outstanding.
 
 ## Next milestone
 
