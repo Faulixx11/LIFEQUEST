@@ -1,7 +1,7 @@
 {
-  "release": "3.1.0",
+  "release": "3.2.0",
   "saveVersion": 5,
-  "baseline": "0350a17",
+  "baseline": "1ebf44d",
   "catalog": {
     "quests": 840,
     "categories": 33,
@@ -81,10 +81,13 @@
   "overworldBiomeTypes": 23,
   "miniBosses": 1,
   "artifacts": 8,
-  "recruitableSpecies": 21,
+  "recruitableSpecies": 31,
   "expeditions": "turn-based 5x5",
   "legacyHome": "export only",
   "optionalBossSpecies": 3,
   "roadTrials": 4,
-  "scenicTrails": 6
+  "scenicTrails": 6,
+  "fieldCaptures": 30,
+  "leagueRelays": 12,
+  "farBeacons": 8
 }

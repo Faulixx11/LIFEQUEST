@@ -1,5 +1,6 @@
 // Greenhaven · The valley of the broken ring. All geometry is seeded and generated locally.
 import * as T from 'three'
+import {boughs} from './wild-scenery.js'
 import {wilds,biomeAt} from './wilds.js'
 import {environmentController} from './world-atmosphere.js'
 const {abs,sin,cos,min,max,sqrt,hypot,PI,floor,exp,pow}=Math, TAU=2*PI
@@ -75,12 +76,23 @@ export function green({scene,block,low=false,s={}}){
   ${glNoise}
   void main(){
    vec3 d=normalize(dir);float a=clamp(d.y,0.,1.);
-   vec3 c=mix(haze,zenith,smoothstep(.03,.61,a));
+   vec3 c=mix(haze,zenith,smoothstep(.01,.49,a));
    vec2 plane=d.xz/(max(d.y,.04)+.06)*2.+vec2(.01*time,0.);
    float n=noise2(plane)*.56+noise2(2.1*plane)*.26+noise2(4.05*plane)*.12+noise2(9.*plane)*.06;
    float coverage=smoothstep(.46-.25*overcast,.59-.20*overcast,n)*smoothstep(.025,.25,a);
-   c=mix(c,mix(vec3(.78,.93,1.),vec3(1.,1.,.925),smoothstep(.53,.77,n))*(1.-.84*night),coverage*.9);c=mix(c,haze,overcast*.34);
-   if(night>.5){vec2 ss=plane*63.;c+=(1.-overcast)*step(.994,random(floor(ss)))*(1.-smoothstep(.01,.14,length(fract(ss)-.5)))*smoothstep(.05,.4,d.y);}
+   float light=smoothstep(.48,.71,n+.06*dot(d,sun));
+   vec3 cotton=mix(vec3(.46,.69,.88),vec3(1.,.988,.86),light);
+   float rim=smoothstep(.48,.57,n)*(1.-smoothstep(.58,.65,n));
+   cotton+=vec3(.22,.15,.082)*rim*max(dot(d,sun),0.);
+   c=mix(c,cotton*(1.-.91*night),coverage*.95);c=mix(c,haze,overcast*.34);
+   if(night>.01){
+    vec2 ss=(plane-vec2(.01*time,0.))*17.;
+    float twinkle=.74+.26*sin(time*1.9+floor(ss.x));
+    float star=step(.987,random(floor(ss)))*(1.-smoothstep(.012,.19,length(fract(ss)-.5)));
+    float curtain=.16+.033*sin(d.x*8.+d.z*5.+time*.09)+.067*noise2(d.xz*4.);
+    float glow=exp(-19.*abs(a-curtain))*(.2+.8*noise2(d.xz*52.+time*.053));
+    c+=night*(1.-overcast)*(star*twinkle+vec3(.04,.31,.25)*glow)*smoothstep(.04,.22,d.y);
+   }
    float s=clamp(dot(d,sun),0.,1.);
    c+=mix(vec3(1.,.83,.56),vec3(.44,.67,1.),night)*(.27*pow(s,7.)+.39*pow(s,72.)+smoothstep(.9984,.9989,s))*(1.-.85*overcast);
    gl_FragColor=vec4(c,1.);
@@ -140,6 +152,7 @@ export function green({scene,block,low=false,s={}}){
  define('pillar',new T.CylinderGeometry(1,1,1,10))
  define('spire',new T.CylinderGeometry(.045,1,1,9),rough)
  define('tree',new T.CylinderGeometry(.65,1,1,7))
+ define('fir',boughs(low?6:9),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
  define('shine',new T.BoxGeometry(),shine,false)
  define('gem',new T.OctahedronGeometry(1),shine,false)
  const put=(name,c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>{
@@ -184,6 +197,11 @@ export function green({scene,block,low=false,s={}}){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals()
   const ridge=new T.Mesh(g,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}))
+  // Keep the painted skyline legible through the denser Low streaming fog.
+  ridge.material.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',
+    T.ShaderChunk.fog_fragment.replaceAll('vFogDepth','(vFogDepth*'+(low?'.68':'.83')+')'))
+  }
   ridge.scale.set(1.72,1.35,1.72);scene.add(ridge)
   animated.push((t,dt,p)=>ridge.position.set(p.x,-2,p.z))
  }
@@ -448,7 +466,7 @@ export function green({scene,block,low=false,s={}}){
   if(pine){
    for(let j=0;j<4;j++){
     const r=(1.68-j*.27)*size
-    put('spire',snow&&j>1?'#deece8':['#215041','#24614c','#387555','#508b62'][j],x,y+h*(.37+j*.173),z,r,h*.5,r,.03,j,.02)
+    put('fir',snow&&j>1?'#deece8':['#124337','#146049','#368453','#65a946'][j],x,y+h*(.19+j*.173),z,r,h*.42,r,.03,j+x,.02)
     if(detail)for(let k=0;k<8;k++){let a=k*PI*.25+j
      put('leaf',snow?cold[j]:['#164e40','#256b51','#3a8054','#719b54'][j],x+cos(a)*r*.66,y+h*(.235+j*.173),z+sin(a)*r*.66,r*.95,r*.85,1,-.38,PI*.5-a,0)
     }
@@ -637,7 +655,13 @@ export function green({scene,block,low=false,s={}}){
  for(let i=0;i<(low?320:1000);i++)specks.push(range(-34,34),range(.18,8),range(-34,30))
  dust.setAttribute('position',new T.Float32BufferAttribute(specks,3))
  const pollen=new T.Points(dust,new T.PointsMaterial({color:night?'#8bffec':'#fff79a',map:aura,size:.22,transparent:true,opacity:.93,depthWrite:false,blending:T.AdditiveBlending}))
- scene.add(pollen)
+ // Wrap around the camera in world space so the breeze extends past the
+ // village without dragging all the specks along with the player.
+ pollen.material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   transformed.xz=mod(position.xz-cameraPosition.xz+34.,68.)-34.+cameraPosition.xz;`)
+ }
+ pollen.frustumCulled=false;scene.add(pollen)
  if(!snow&&(!rain||s.weather==='Auto')){
   // Falling petals from the orchard. A single shared buffer is reused each frame.
   const count=low?42:112,petals=new T.BufferGeometry()
@@ -688,7 +712,7 @@ export function green({scene,block,low=false,s={}}){
   fall.material.uniforms.brightness.value=.31+.69*daylight+.15*dusk
   sun.target.position.copy(player);sun.position.copy(player).addScaledVector(sunvector,74)
   pollen.material.opacity=.93*(1-environment.state.weather.cloud*.85)
-  tick.value=t;pollen.position.set(sin(t*.39)*1.1,.36*sin(t*.71),cos(t*.41)*1.2)
+  tick.value=t;pollen.position.set(sin(t*.39)*1.1,player.y+.36*sin(t*.71),cos(t*.41)*1.2)
   for(let update of animated)update(t,dt,player)
  }}
  return wilds({scene,village,s,low,weather,snow,autumn})

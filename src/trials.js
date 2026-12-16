@@ -64,7 +64,7 @@ export function trialPage(page,arg,api){
  const title=state.won.includes('astra')?'Die Sternenstraße leuchtet':'Lichter der Sternenstraße'
  panel(title,card('<small>'+state.won.length+' / 4 · Freie Prüfungen</small><p>Maelis: „An jeder Kreuzung steht ein verstummtes Licht. Findest du die drei ersten, zeigt mein Kompass, wo die Sterne landen.“</p>Eine Niederlage oder der Rückzug über 28 m beendet den Versuch. Bereits gewonnene Siegel bleiben dir. Jede Truhe gibt einmal eine feste Belohnung. Jedes Licht erhöht dein Reisetempo auf Straßen. Nach Astraion erhältst du insgesamt 50 % mehr Tempo. Im Kampf pausiert der Bonus.<p>Rückenwind · +'+Math.round((roadBonus(s)-1)*100)+' %</p>','accent')+
  list.map(t=>{
-  const locked=lock(s,t),won=state.won.includes(t.id),picked=state.claims[t.id]
+  const locked=!s.journey.eldoria?.won?'Nach dem Finale in Eldoria erreichbar.':lock(s,t),won=state.won.includes(t.id),picked=state.claims[t.id]
   const near=s.zone==='green'&&Math.hypot(p.x-t.x,p.z-t.z)<4.5
   const battle=near?btn(won?'Wiederholen · ohne Beute':'Prüfung beginnen',()=>{
    if(api.challenge(t.id))close()

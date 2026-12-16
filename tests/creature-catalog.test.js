@@ -18,12 +18,12 @@ function exercise(s=load()){
   const advance=n=>{for(let i=0;i<n;i++)b.update(time+=.1,.1)}
   return {...b,s,scene,player,wins,messages,advance,saves:()=>saves,deaths:()=>deaths}
 }
-test('12 stable pacts and 3 optional bosses have valid, distinct registry entries',()=>{
-  assert.equal(newPactIds.length,12)
-  assert.equal(pactIds.length,21)
+test('22 stable catalog pacts and 3 optional bosses have valid, distinct registry entries',()=>{
+  assert.equal(newPactIds.length,22)
+  assert.equal(pactIds.length,31)
   assert.equal(optionalBossIds.length,3)
-  assert.equal(new Set([...pactIds,...optionalBossIds]).size,24)
-  assert.equal(new Set(newPactIds.map(id=>creatureCatalog[id].model)).size,12)
+  assert.equal(new Set([...pactIds,...optionalBossIds]).size,34)
+  assert.equal(new Set(newPactIds.map(id=>creatureCatalog[id].model)).size,newPactIds.length)
   for(const id of [...newPactIds,...optionalBossIds]){
     const k=species[id]
     assert.match(id,/^[a-z]+$/)
@@ -86,7 +86,7 @@ test('All catalog pacts have finite animated geometry, an evolved silhouette and
     assert.ok(bounds.getSize(new Vector3()).length()>0)
     for(const m of meshes){m.geometry.dispose();m.material.dispose()}
   }
-  assert.equal(signatures.size,12)
+  assert.equal(signatures.size,newPactIds.length)
 })
 test('Observation is interruptible, save-safe, reward-free and unlocks recruitment',()=>{
   const s=load(),b=exercise(s)
@@ -166,4 +166,34 @@ test('Observed pacts are recruitable from bestiary; optional guardians are not',
   assert.ok(faunaPage('fauna','astralregent',api))
   assert.match(rendered,/Drei Prüfungsphasen/)
   assert.equal(actions['Runensiegel öffnen · Verbünden'],undefined)
+})
+test('Walking animals keep a supporting foot on the floor throughout a stride and at rest',()=>{
+  const walkers=['mossbell','briarfox','prismback','cinderhorn','moonpelt','reedshield',
+    'seedhog','budtapir','copperboar','foamnewt','sailbeak','sunscarab','frostyak','windhoof','emberpang','nightfan']
+  for(const id of walkers){
+    const {root,pose,setRoutine,setEvolution}=creature(new Scene(),id)
+    const feet=root.children.slice(1)
+    const count=id==='sunscarab'?6:['sailbeak','nightfan'].includes(id)?2:4
+    assert.equal(feet.length,count,id)
+    for(const level of [1,3,5]){
+      setEvolution(level)
+      const stepping=new Set()
+      for(let i=0;i<36;i++){
+        const moving=i<12
+        setRoutine(!moving)
+        pose(i*.1,moving,i<4?.9:0,i>=4&&i<8?.5:0,0,0,1,1)
+        if(!moving&&i<35)continue
+        const floor=new Box3().setFromObject(root,true).min.y
+        assert.ok(Math.abs(floor)<.001,id+' level '+level+' frame '+i+' floor '+floor)
+        let supports=0
+        for(const foot of feet){
+          if(new Box3().setFromObject(foot,true).min.y<.001)supports++
+          else stepping.add(foot)
+        }
+        assert.ok(supports>=(moving?count/2:count),id)
+      }
+      assert.equal(stepping.size,count,id)
+    }
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+  }
 })

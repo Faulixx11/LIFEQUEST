@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {signatures} from './forge.js'
-import {progress} from './archive.js'
+import {progress as levelProgress} from './archive.js'
 import {biomeAt} from './wilds.js'
 import {creatureCatalog,newPactIds,habitatVariant,creaturePattern} from './creature-catalog.js'
 import {buildCatalogModel} from './creature-models.js'
@@ -70,6 +70,8 @@ export function faunaPet(s){
   })
   // Derive animation from the actual follower transform already set by field.
   // Simulation time, not wall-clock time, controls movement, rest and feedback.
+  const grounded=bond.model?!['moth','kite','jelly','lantern','bell'].includes(bond.model):['hare','crab','golem','slime','mini'].includes(bond.id)
+  holder.userData.grounded=grounded
   const previous=vec()
   let lastTime=null,idle=0,movement=0,resonance=0,lastLevel=bond.level,lastXp=s.fauna.bonds[bond.id].xp
   holder.userData.tick=t=>{
@@ -94,7 +96,7 @@ export function faunaPet(s){
     setRoutine?.(resting)
     crown.rotation.y=t*(resonance>0?2.3:1.7)
     const size=scale*(1+.035*(level-1))
-    root.position.y=-bond.h*size+(resonance>0?.14*sin(PI*(1-resonance/.85)):0)
+    root.position.y=(grounded?0:-bond.h*size)+(resonance>0?.14*sin(PI*(1-resonance/.85)):0)
     pose(t,moving,0,0,0,0,1,size)
   }
   holder.userData.tick(0)
@@ -550,13 +552,15 @@ export function creature(parent,type,aspect){
   return {root,pose,setRoutine}
 }
 
-export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals,nearbySites=()=>[]}){
+export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,death,chapter,save=()=>{},solved=s.seals,nearbySites=()=>[],visiblePath=()=>true}){
   const root=group(scene),enemies=[],effects=[],resources=new Set()
   const environment=ecologyEnvironment(s),hinted=new Set(),streamed=new Map()
   let hintCooldown=0,guide=null,sitePoll=0
   const hintedSites=new Set()
   const cfg=()=>s.rpg||{},bonus=k=>+cfg()[k]||0,skill=k=>cfg().skills?.includes(k)
-  const maxHealth=()=>100+bonus('vitality')+min(35,progress(s.xp||0).level-1)
+  // The explicitly selected story difficulty keeps its gentler progression.
+  const gapFor=e=>cfg().difficulty<1?0:clamp(e.k.level-levelProgress(s.xp||0).level,0,10)
+  const maxHealth=()=>100+bonus('vitality')+min(35,levelProgress(s.xp||0).level-1)
   const durations=[.39,4,10,1.15],cooldowns=[0,0,0,0]
   const track=o=>{resources.add(o);return o}
   const shard=track(new T.OctahedronGeometry(1))
@@ -567,6 +571,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   const aqua=0x65fff2,amber=0xffdb70,fire=0xff7752,frost=0x93dfff
   let hp=maxHealth(),mana=100,stamina=100,shield=0,casting=0,dodging=0,hurt=0,grace=0,quiet=0,clock=0
   let combo=0,dash=vec(),off=false,maxHp=hp,regenDelay=0
+  if(Number.isFinite(s.wildheart?.life))hp=clamp(s.wildheart.life,1,maxHp)
+  let relay=null,catchLock=0
   const materials=new Map()
   function material(color,alpha=1,blend=false){
     let id=color+':'+alpha+':'+blend
@@ -678,12 +684,16 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const factor=clamp(Number(scale)||1,.7,3)
     const level=k.level??(chapter?.id==='peak'?13:chapter?10:7)
     k={...k,level:Math.max(1,Math.round(level*factor)),hp:Math.round(k.hp*factor),damage:Math.round(k.damage*Math.sqrt(factor))}
+    if(options.evolved){model.setEvolution?.(5);k.name=k.form}
+    if(options.rival)k.name='◆ '+k.name
     p.set(x,height(x,z),z)
     model.root.traverse(o=>{if(o.geometry){track(o.geometry);track(o.material)}})
     const shadow=particle(base,0x15122e,isBoss(type)?1.5:type==='golem'?.9:.6,model.root,.26)
     shadow.renderOrder=0;shadow.rotation.x=-PI/2;shadow.position.y=.044
     const e={...model,type,k,p,home:p.clone(),hp:k.hp,phase:1,wind:null,lock:0,freeze:0,
       combo:0,active:false,seed:x*2.37+z,flash:0,opening:0,age:0,observation:0,slot,activity:null,habitat:typeof options.biome==='string'?options.biome:chapter?.id??biomeAt(x,z,s.wilds?.seed).id}
+    e.rival=!!options.rival
+    if(e.rival){relay=e;e.active=true;e.lock=1}
     enemies.push(e)
     if(slot!==null)streamed.set(slot,model.root)
     model.pose(0,false,0,0,0,0,1,.04)
@@ -702,6 +712,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const e=enemies.find(m=>m.root===model)
     if(!e)return false
     if(guide?.actor===e)clearGuide()
+    if(relay===e)relay=null
     endWind(e);enemies.splice(enemies.indexOf(e),1);e.hp=0
     if(e.slot!==null)streamed.delete(e.slot)
     release(model)
@@ -715,6 +726,28 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       if(!gated(e)&&d<near&&e.hp>0&&Math.abs(player.y-e.p.y)<5){near=d;best=e}
     }
     return best
+  }
+  function offer(e){
+    if(off||dungeon||relay||catchLock>0||!s.fauna||!e||e.hp<=0||isBoss(e.type)||!pactIds.includes(e.type)||s.fauna.bonds[e.type])return null
+    const studied=s.fauna.observed?.includes(e.type)&&!e.active
+    const ready=studied||e.hp<=e.k.hp*.36
+    const near=dist(player,e.p)<=(studied?12:6.5)
+    return {ready:ready&&near&&visiblePath(e.p),hint:!ready?'Beobachten oder auf 36 % schwächen':!near?'Näher heran · 6 m':'Freie Sicht suchen'}
+  }
+  function attempt(){
+    const e=nearest()
+    if(!offer(e)?.ready)return null
+    // A ticket cannot be reused, retargeted or applied across a scene change.
+    let used=false
+    return {id:e.type,level:e.k.level,finish(hit){
+      if(used||off||!enemies.includes(e)||!offer(e)?.ready)return false
+      used=true
+      if(!hit){catchLock=3;return false}
+      const at=e.p.clone()
+      if(!remove(e.root))return false
+      wave(at,e.k.tint,2.4);burst(at.add(vec(0,e.k.h,0)),e.k.tint,22,1.8)
+      return true
+    }}
   }
   function endWind(e){
     if(!e.wind)return
@@ -745,7 +778,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     const exposed=e.opening>0
     const element=e.k.element
     const affinity=e.k.affinity?.[ice?0:1]??(ice?(['Feuer','Blatt'].includes(element)?1.4:['Licht','Wasser'].includes(element)?.75:1):(['Licht','Wasser'].includes(element)?1.2:1))
-    const guard=exposed?1:e.k.guard??1
+    // A level gap matters most against a closed guard. Reading the wind-up
+    // and striking in the recovery window bypasses this reduction entirely.
+    const gap=gapFor(e)
+    const guard=exposed?1:(e.k.guard??1)*(1-gap*.043)*(cfg().difficulty<1?1:isBoss(e.type)?.85:e.rival?.86:1)
     const damage=Math.max(1,Math.round(amount*(exposed?1.32:1)*affinity*guard))
     e.hp=max(0,e.hp-damage)
     const at=e.p.clone();at.y+=e.k.h
@@ -760,7 +796,8 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       e.root.userData.retiring=true
       fx(e.root,.51,(p,o)=>{o.position.y=y+p*.68;o.scale.setScalar(1-p*p);o.rotation.y+=.1},()=>release(e.root))
       if(s.fauna&&isDiscoverable(e.type)&&!s.fauna.seen.includes(e.type))s.fauna.seen.push(e.type)
-      if(growBond(isBoss(e.type)?3:1))save()
+      if(relay===e)relay=null
+      if(!e.rival&&growBond(isBoss(e.type)?3:1))save()
       sound('reward');win(e.type,e.p.x,e.p.z,e.root)
       return
     }
@@ -889,12 +926,13 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
   function takeHit(raw){
     if(shield>0||grace>0||hurt>0||hp<=0||off)return
     const difficulty=clamp(bonus('difficulty')||1,.45,1.6)
-    hp=max(0,hp-max(2,Math.round((raw-bonus('armorBonus'))*difficulty)))
+    hp=max(0,hp-max(2,Math.round(max(raw*.32,raw-bonus('armorBonus'))*difficulty)))
     hurt=.5;quiet=0;combo=0
     const at=player.clone();at.y+=1
     burst(at,fire,11,.83);sound('tap')
   }
   function gated(e){
+    if(relay&&relay!==e)return true
     return dungeon&&((e.type==='boss'&&e.home.z<=-10&&player.z>=-5)||
       (Array.isArray(solved)&&solved.length<3&&(player.z>2)!==(e.p.z>2)))
   }
@@ -952,7 +990,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       item.sigil.rotation.y=clock*6
       if(progress>=1){
         const d=dist(item.pos,player)
-        if(d<w.radius&&d>=w.inner&&player.y-item.pos.y<2.7)takeHit(e.k.damage+e.phase-1)
+        if(d<w.radius&&d>=w.inner&&player.y-item.pos.y<2.7){
+          const gap=gapFor(e)
+          takeHit(e.k.damage+e.phase-1+gap+(e.rival?4:0))
+        }
         if(e.type==='boss'&&chapter?.id==='peak'){
           const bolt=particle(shard,0xfff9cd,1)
           bolt.position.copy(item.pos);bolt.position.y+=5
@@ -992,7 +1033,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     // Outdoor research also works for the eight legacy field species.
     // Keep old encounter ranges, and never award campaign progress here.
-    const research=(!dungeon||k.model)&&!boss&&s.fauna?researchWindow(type,k,bond):null
+    const research=!e.rival&&(!dungeon||k.model)&&!boss&&s.fauna?researchWindow(type,k,bond):null
     let observing=false
     if(research){
       const {min:minimum,range,seconds}=research
@@ -1018,7 +1059,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
         wave(p,amber,5,.9);burst(p.clone().add(vec(0,2,0)),aqua,18,2.4)
       }
     }
-    if(e.active&&(d>17||dist(player,e.home)>(boss?17:15.5)||blocked)){
+    if(e.active&&(!e.rival&&(d>17||dist(player,e.home)>(boss?17:15.5))||blocked)){
       resetEnemy(e)
     }
     let moving=false,charge=0,t=clock+e.seed
@@ -1029,7 +1070,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
       o.rotation.y+=Math.atan2(sin(da),cos(da))*min(1,dt*9.5)
       if(e.wind)charge=act(e,dt)
       else if(e.opening===0){
-        if(!e.lock&&(d<k.range||boss&&d<11.95&&e.combo%2===1))warn(e)
+        if(!e.lock&&(d<k.range||boss&&d<12&&e.combo%2===1))warn(e)
         else {
           const orbit=k.behavior==='orbit'?2.4*sin(t*1.7):k.behavior==='skittish'?1.6*sin(t*2.5):type==='crab'?2.8*sin(t*1.8):['wisp','ray','owl'].includes(type)?1.6*sin(t*1.6):0
           let speed=d>k.range*.52?k.pace:d<(boss?2.04:k.behavior==='skittish'?2.2:.75)?-1.6:0
@@ -1086,7 +1127,7 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     }
     effects.length=0
   }
-  function update(t,dt){
+  function update(t,dt,meters=0){
     if(off)return
     dt=clamp(dt,0,.1);clock+=dt
     let fresh=maxHealth()
@@ -1094,7 +1135,10 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     for(let i=0;i<cooldowns.length;i++)cooldowns[i]=max(0,cooldowns[i]-dt)
     shield=max(0,shield-dt);grace=max(0,grace-dt);hurt=max(0,hurt-dt)
     casting=max(0,casting-dt);regenDelay=max(0,regenDelay-dt)
+    catchLock=max(0,catchLock-dt)
     const survival=s.survival
+    const depleted=survival?.food===0||survival?.water===0
+    if(depleted&&meters>0&&meters<3)hp=max(0,hp-meters*(survival.food===0&&survival.water===0?.85:.45))
     const recovery=survival?.buff>0?1.15:survival?.food===0||survival?.water===0?.8:1
     if(!regenDelay)stamina=min(100,stamina+(skill('flow')?23.8:17)*dt*recovery)
     mana=min(100,mana+dt*(quiet>3?15:4))
@@ -1136,13 +1180,15 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     if(!hp){
       flush();clearGuide();enemies.forEach(resetEnemy)
       hp=maxHp;mana=stamina=100;cooldowns.fill(0);combo=0;shield=casting=dodging=quiet=0;grace=2.2
+      if(s.wildheart)s.wildheart.life=hp
       death();return
     }
-    if(quiet>4)hp=min(maxHp,hp+dt*6.5)
+    if(quiet>5&&!depleted)hp=min(maxHp,hp+dt*4.8)
+    if(s.wildheart)s.wildheart.life=hp
   }
   function status(){
     const e=nearest()
-    return {engaged:enemies.some(enemy=>enemy.active),hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
+    return {catchable:offer(e),engaged:enemies.some(enemy=>enemy.active),hp:Math.ceil(hp),maxHp,mana:Math.floor(mana),maxMana:100,stamina:Math.floor(stamina),maxStamina:100,shield,casting,dodging,cooldowns,durations,count:enemies.length,hurt,
       guide:guide?{id:guide.target.id,kind:guide.actor?'creature':guide.target.kind,text:guideText(player,guide.target,hero.rotation.y)}:null,
       target:e?{name:e.k.name,level:e.k.level,element:e.k.element,hp:e.hp,maxHp:e.k.hp,boss:isBoss(e.type),phase:e.phase,distance:dist(player,e.p),activity:e.active?null:e.activity,
         warning:e.freeze>0?'Eingefroren':e.wind?.warning||(e.opening>0?'Kern offen · +32 %':e.observation>0?'Beobachten · '+Math.min(99,Math.floor(100*e.observation/researchWindow(e.type,e.k,activeBond(s)).seconds))+' %':e.k.guard&&e.active?'Runenmantel · Auf Öffnung warten':!e.active&&e.activity?routineLabels[e.activity]:'')}:null}
@@ -1153,6 +1199,9 @@ export function battle({scene,s,player,height,move,hero,dungeon,toast,sound,win,
     for(const g of resources)g.dispose()
     resources.clear();materials.clear()
   }
-  return {update,cast,add,remove,status,clear}
+  return {update,cast,add,remove,status,clear,attempt,prepareRelay(focused){
+    flush();clearGuide();enemies.forEach(resetEnemy)
+    if(focused)shield=max(shield,4)
+  }}
 }
 

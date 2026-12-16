@@ -65,7 +65,7 @@ export function questLoot(s,q){
 }
 
 // Called with actual distance travelled. Menus, standing still and offline
-// time never contribute. Exhaustion can slow regeneration but cannot kill.
+// time never contribute. Only actual, unsupplied steps cost avatar health.
 const climate={frost:-12,peak:-6,storm:-6,moon:8,shadow:5,sun:38,dragon:41,coast:26}
 export function travel(s,meters,region){
  if(!Number.isFinite(meters)||meters<=0)return
@@ -206,6 +206,7 @@ export function economyPage(page,arg,api){
  }
  let html=card('<b>'+s.coins+' Gold · '+s.rpg.essence+' Essenz · '+s.pack.token+' Talsiegel</b>'+
   '<p>Sättigung '+Math.ceil(v.food)+' % · Wasser '+Math.ceil(v.water)+' % · '+v.temperature+' °C</p>'+
+  (page==='camp'||page==='supplies'?'<p>Bei leerer Sättigung oder leerem Wasser kostet jeder weitere Schritt Leben. Raste gratis im Lager oder nutze deine Vorräte. Nach einer Niederlage verlierst du 8 % Gold, maximal 25. Pausen und Offline-Zeit kosten nichts.</p><small>Rückkehr zum Wegpunkt · '+(s.wildheart?.falls??0)+'</small>':'')+
   (v.buff>0?'<small>Waldkraft · noch '+Math.ceil(v.buff)+' m</small>':'')+
   row(...Object.entries(pages).filter(([id])=>id!==page).map(([id,label])=>nav(label,id))),'accent')
  if(['chronicle','supplies'].includes(page)&&!s.rpg.key)html+=card('<h3>Waldschlüssel · virtueller Weg</h3><p>Finde Mondkraut und die verborgene Truhe am Ostweg und befreie Sylvar. Hole den dauerhaften Schlüssel hier ab, ohne reale Aufgabe.</p>'+(s.rpg.key?'✓ Erhalten':forestKeyReady(s)?button('Waldschlüssel erhalten','forestKey'):'<small>Erkunde den Ostweg.</small>')+row(nav('Ostweg','trail'),nav('Weltatlas','atlas')))

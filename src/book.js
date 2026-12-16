@@ -7,6 +7,8 @@ import {chapters,regionName} from './journey.js'
 const pages=[
  ['grand','Meine Reise','Welt','Abenteuerpfad und Etappen'],
  ['continent','Kontinent','Welt','Fußwege und eigene Ziele'],
+ ['skyways','Fernfeuer','Welt','Acht ferne Reiseportale'],
+ ['fieldLeague','Wilde Liga','Welt','Vier Reisende und ihre Teams'],
  ['trials','Sternenstraße','Welt','Prüfungen und Sternentruhen'],
  ['atlas','Weltatlas','Welt','Karte und Schnellreise'],
  ['campaign','Hauptgeschichte','Welt','Mission und nächste Ziele'],
@@ -120,7 +122,7 @@ export function updateBookHUD(s,portrait,v,pos){
   mana.style.width=(v.mana??100)*100/(v.maxMana||100)+'%'
   const a=s.survival
   if(a){
-   const text=`Satt ${Math.round(a.food)}%  H₂O ${Math.round(a.water)}%   ${Math.round(a.temperature)} °C`
+   const text=!a.food||!a.water?'⚠ Leerer Vorrat · Rasten':`Satt ${Math.round(a.food)}%  H₂O ${Math.round(a.water)}%   ${Math.round(a.temperature)} °C`
    if($('survival').textContent!==text)$('survival').textContent=text
   }
   return
