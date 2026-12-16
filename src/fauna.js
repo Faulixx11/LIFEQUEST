@@ -42,11 +42,12 @@ export function initFauna(s){
   s.fauna={seen,observed,fieldNotes:normalizeFieldNotes(old?.fieldNotes,observed),bonds,visual:Number.isSafeInteger(old?.visual)?old.visual:0}
   s.rpg.aim=s.rpg.aim==='facing'?'facing':'nearest'
 }
-export function recruit(s,id){
+export function recruit(s,id,wild=false){
   const f=s.fauna
-  if(!pactIds.includes(id)||!(s.bestiary.includes(id)||f.observed?.includes(id))||f.bonds[id])return false
+  if(!pactIds.includes(id)||!(wild||s.bestiary.includes(id)||f.observed?.includes(id))||f.bonds[id])return false
   f.bonds[id]={level:1,xp:0}
   if(!f.seen.includes(id))f.seen.push(id)
+  if(wild&&!s.wildheart.caught.includes(id))s.wildheart.caught.push(id)
   s.rpg.owned.push(key(id))
   s.rpg.pet=key(id)
   stats(s)
@@ -59,7 +60,7 @@ function stage(s,id){
 
 // Share one preview context. Render on demand when rotating or switching species.
 let renderer
-function preview(id,level=1){
+export function preview(id,level=1){
   const mount=globalThis.document?.getElementById('aether-model')
   if(!mount)return
   try{

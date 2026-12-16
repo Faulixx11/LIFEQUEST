@@ -37,7 +37,7 @@ test('Every existing catalog pact has a bounded, reproducible climate-sensitive 
     assert.ok(rest>0&&otherRest>rest,id)
     signatures.add(JSON.stringify([p,points]))
   }
-  assert.equal(signatures.size,12)
+  assert.equal(signatures.size,routineIds.length)
   assert.deepEqual(ecologyEnvironment({time:'Nacht',weather:'Schnee'}),{day:'night',weather:'Schnee'})
   assert.deepEqual(ecologyEnvironment({time:'Auto',weather:'Auto',season:'Winter'},new Date(2026,11,1,22)),{day:'night',weather:'Schnee'})
 })
@@ -92,7 +92,7 @@ test('Observation is reset off-screen; a valid field note survives JSON reload',
   b.clear()
 })
 test('Three companion field skills emit a real scene signal and a single text hint per species',()=>{
-  for(const [id,kind] of [['briarfox','trail'],['tideglow','light'],['stormfin','wind']]){
+  for(const [id,kind] of [['briarfox','trail'],['tideglow','light'],['stormfin','wind'],['sailbeak','wind'],['windhoof','trail'],['nightfan','light']]){
     const s=load();s.bestiary.push(id);assert.ok(recruit(s,id))
     const b=exercise(s,()=>{})
     assert.equal(companionHint(activeBond(s)).kind,kind)

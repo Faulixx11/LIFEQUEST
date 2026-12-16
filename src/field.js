@@ -1,3 +1,9 @@
+import {beacons,skyAt,readySky,lightSky} from './skyways.js'
+import {frontier,astrolabe} from './road-art.js'
+import {initWildheart,keepers,circuit,awardCircuit,revive,sightings} from './wildheart.js'
+import {wayfarer,waypost} from './wayfarer-art.js'
+import {ecologyEnvironment} from './creature-ecology.js'
+import {roadStage,passage,insideRoad} from './story-road.js'
 import {roadDistance} from './world-atlas.js'
 import * as T from 'three'
 import {green} from './green.js'
@@ -30,8 +36,12 @@ export function field(r,canvas,s,api){
  const region=()=>biomeAt(player.x,player.z,s.wilds.seed)
  if(!s.journey?.eldoria)initJourney(s)
  if(!s.trials)initTrials(s)
+ if(!s.wildheart)initWildheart(s)
+ let duel=null,wildSlots=[]
  s.hubs??=[]
- let trial=null,district=null,engaged=false
+ let trial=null,district=null,engaged=false,lastStage=-1,notice=0
+ const allowed=(x,z)=>dungeon||insideRoad(roadStage(s),x,z)
+ function remind(){if(time>=notice){notice=time+3.5;toast('Kapitelgrenze · '+passage[roadStage(s)])}}
  const residents=new Map(chapterHubs.map(h=>{
   const c=chapterAt(h.id)
   const [a,b]=h.id==='coast'?['crab','ray']:h.id==='peak'?['drake','owl']:['owl','golem']
@@ -43,10 +53,22 @@ export function field(r,canvas,s,api){
   if(!map.stream)return
   const hub=chapterHubAt(player.x,player.z,42)
   const key=hub&&available(s,chapterAt(hub.id))?hub.id:null
-  if(!map.stream(player)&&key===district)return
+  if(!map.stream(player)&&key===district&&lastStage===roadStage(s))return
+  lastStage=roadStage(s)
   district=key
-  const active=new Set(map.foes.filter(o=>!chapterHubAt(o.x,o.z,31)))
+  const active=new Set(map.foes.filter(o=>allowed(o.x,o.z)&&!chapterHubAt(o.x,o.z,31)))
   for(const foe of residents.get(key)??[])active.add(foe)
+  for(const o of wildSlots)if(dist(player,o)<58&&allowed(o.x,o.z)){
+   if(!o.checked){
+    o.checked=true
+    if(!valid(o.x,o.z)){
+     const safe=map.safeSpawn(o.x,o.z)
+     if(safe&&dist(o,safe)<4&&valid(safe.x,safe.z)){o.x=safe.x;o.z=safe.z}
+     else o.skip=true
+    }
+   }
+   if(!o.skip)active.add(o)
+  }
   for(const [spawn,root] of roaming)if(!active.has(spawn)){
    combat.remove(root);roaming.delete(spawn)
   }
@@ -69,7 +91,7 @@ export function field(r,canvas,s,api){
  }
  function sites(){
   if(!map.stream)return spots
-  const other=map.sites.filter(p=>!s.wilds.collected.includes(p.id)&&(p.id!=='gate'||!s.wilds.open)).map(p=>({
+  const other=map.sites.filter(p=>allowed(p.x,p.z)&&!s.wilds.collected.includes(p.id)&&(p.id!=='gate'||!s.wilds.open)).map(p=>({
    ...p,rad:p.id==='gate'?4:3,page:'wild',arg:p,label:p.id==='gate'?'Kristalltor · '+(gateNeeds(s).join(' + ')||'Öffnen'):p.label
   }))
   if(!s.wilds.open&&player.x>94&&abs(player.z-10)>4)other.push({
@@ -97,9 +119,10 @@ export function field(r,canvas,s,api){
  }
  function block(x,z,w,d=w){walls.push({x,z,w,d})}
  function valid(x,z){
-  return map.inside(x,z)&&!(dungeon&&solved.length<3&&abs(z-2)<.55)&&!walls.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
+  return allowed(x,z)&&map.inside(x,z)&&!(dungeon&&solved.length<3&&abs(z-2)<.55)&&!walls.some(o=>abs(o.x-x)<o.w+.24&&abs(o.z-z)<o.d+.24)
  }
  function move(p,dx,dz){
+  if(p===player&&!allowed(p.x+dx,p.z+dz))remind()
   let steps=max(1,Math.ceil(hypot(dx,dz)/.16))
   for(let i=0;i<steps;i++){
    if(valid(p.x+dx/steps,p.z))p.x+=dx/steps
@@ -115,11 +138,15 @@ export function field(r,canvas,s,api){
   if(hub&&!s.hubs.includes(hub.id)){
    s.hubs.push(hub.id);toast('Entdeckt · '+hub.name);save()
   }
-  if(trial&&dist(player,trial.t)>28)endTrial()
+  if(trial&&dist(player,trial.t)>(trial.t.champion?12:28))endTrial()
+  if(duel&&dist(player,duel.k)>12)endDuel()
   const arrived=reached(s,player)
   if(arrived){s.destination=null;toast('Ziel erreicht · '+arrived);save()}
  }
  function warp(x,z){
+  if(!Number.isFinite(x)||!Number.isFinite(z))return false
+  if(!allowed(x,z)){remind();return false}
+  endDuel()
   const safe=map.safeSpawn?.(x,z)
   if(safe){x=safe.x;z=safe.z}
   for(let d=0;d<6;d+=.3)for(let a=0;a<6.28;a+=.39){
@@ -130,24 +157,68 @@ export function field(r,canvas,s,api){
   }
   return false
  }
+ function endDuel(){
+  if(!duel)return
+  combat.remove(duel.root);duel=null
+  toast('Staffel beendet · Du kannst neu antreten.')
+ }
+ function nextRival(){
+  const {team,index,k,scale}=duel
+  const [x,z]=k.arena
+  if(!valid(x,z))return false
+  duel.root=combat.add(team[index],x,z,{scale,rival:true,variant:false})
+  if(!duel.root)return false
+  toast(k.name+' · Begegnung '+(index+1)+' / '+team.length+' · Bleib im Umkreis von 12 m.')
+  return true
+ }
+ function compete(id){
+  const k=keepers.find(v=>v.id===id)
+  if(!active||!k||dungeon||trial||duel||dist(player,k)>3.4)return false
+  const match=circuit(s,k)
+  if(match.locked||!valid(...k.arena))return false
+  combat.prepareRelay(match.bonus)
+  duel={k,...match,index:0}
+  if(nextRival())return true
+  duel=null;return false
+ }
+ function startCatch(){
+  if(dungeon||duel||trial||api.busy())return
+  const ticket=combat.attempt()
+  if(ticket)go('wildBond',ticket)
+  else toast('Wilde Wesen erst beobachten oder auf 36 % Leben schwächen.')
+ }
+ function visiblePath(p){
+  const d=dist(player,p)
+  for(let i=.28;i<d-.25;i+=.28){
+   if(!valid(player.x+(p.x-player.x)*i/d,player.z+(p.z-player.z)*i/d))return false
+  }
+  return true
+ }
+ function fly(id){
+  const b=skyAt(id)
+  if(!active||!b||duel||trial||dungeon||roadStage(s)!==6||!s.wildheart.beacons.includes(id))return false
+  if(!warp(b.x,b.z))return false
+  save();return true
+ }
  function endTrial(){
   if(!trial)return
   for(const root of trial.roots)combat.remove(root)
   trial=null;toast('Prüfung beendet · Du kannst es am Licht erneut versuchen.')
  }
  function challenge(id){
-  const t=trials.find(v=>v.id===id)
-  if(!active||!t||trial||dungeon||dist(player,t)>=4.5||lock(s,t))return false
-  const types=t.type==='pair'?['rimeoracle','amberwarden']:[t.type]
+  const beacon=skyAt(id),t=beacon??trials.find(v=>v.id===id)
+  if(!active||!t||trial||duel||dungeon||dist(player,t)>=4.5||(beacon?!readySky(s,t):lock(s,t)))return false
+  if(beacon)combat.prepareRelay(false)
+  const types=beacon?[t.champion]:t.type==='pair'?['rimeoracle','amberwarden']:[t.type]
   const roots=new Set()
   for(const [i,type] of types.entries()){
    const p=map.safeSpawn(t.x+(i?5:-5),t.z)
-   const root=p&&combat.add(type,p.x,p.z,{scale:t.scale,variant:false})
+   const root=p&&combat.add(type,p.x,p.z,{scale:t.scale,variant:false,evolved:!!beacon,rival:!!beacon})
    if(!root){for(const m of roots)combat.remove(m);return false}
    roots.add(root)
   }
   trial={t,roots}
-  toast(t.title+' · Bleib im Umkreis von 28 m.')
+  toast(t.title+' · Bleib im Umkreis von '+(beacon?12:28)+' m.')
   return true
  }
  function spot(x,z,label,page,arg,rad=2.65){spots.push({x,z,label,page,arg,rad})}
@@ -158,15 +229,16 @@ export function field(r,canvas,s,api){
    if(chapter?.id==='peak'&&player.z>-9)return player.z>-2.6?['Zur Westbrücke',0,-3.6]:['Über die Westbrücke',-4.4,player.x> -3?-3.6:-10]
    return ['Befreie '+(chapter?.boss??'Elyr'),0,-16]
   }
+  if(duel)return [duel.k.name+' · Staffel '+(duel.index+1)+'/'+duel.team.length,duel.root.position.x,duel.root.position.z]
   if(trial)return [trial.t.title+' · '+trial.roots.size+' übrig',trial.t.x,trial.t.z]
+  if(!s.met&&!s.boss&&!s.wilds.open)return ['Sprich mit Elara',-2,7]
   const route=navigation(s,player,valid)
   if(route)return route
-  if(!s.met&&!s.boss)return ['Sprich mit Elara',-2,7]
   if(s.boss&&s.wilds.open){
    const next=chapters.find(c=>!s.journey[c.id].won)
    if(next){
     const road=navigation(s,player,valid,next.id)
-    if(road&&district!==next.id)return road
+    if(road&&(!chapterHubAt(player.x,player.z,28)||district!==next.id))return road
     const j=s.journey[next.id]
     const [x,z,title]=!j.met?[-2,7,'Sprich mit '+next.npc]:canEnter(s,next)?[0,-18,next.hall]:
       next.landmarks.find((_,i)=>!j.sites.includes(i))
@@ -191,10 +263,22 @@ export function field(r,canvas,s,api){
   return [s.rpg.key?'Öffne das Kristalltor':'Verdiene den Waldschlüssel',95,10]
  }
  function win(type,x,z,root){
+  if(duel?.root===root){
+   if(++duel.index<duel.team.length){
+    if(!nextRival())endDuel()
+    return
+   }
+   const {k,rank,xp}=duel;duel=null
+   if(awardCircuit(s,k,rank)){
+    sound('reward');save();api.hud?.();go('ribbon',{id:k.id,rank,xp})
+   }
+   return
+  }
   if(trial?.roots.delete(root)){
    sound('reward')
    if(trial.roots.size){toast('Ein Licht fehlt noch.');return}
    const {t}=trial;trial=null
+   if(t.champion){lightSky(s,t);save();api.hud?.();go('skyways',t.id);return}
    finishTrial(s,t);save();api.hud?.();go('trials',t.id);return
   }
   sound('reward')
@@ -271,6 +355,25 @@ export function field(r,canvas,s,api){
    guide.position.y=height(x,z)
   })
  }
+ function addKeeper(k){
+  const {x,z,colour}=k
+  spot(x,z,k.name+' · '+k.role,'keeper',k.id,3.35)
+  const px=x+k.post*1.35
+  block(x,z,.29);block(px,z,.42)
+  let person,post
+  fx.push(t=>{
+   const dx=player.x-x,dz=player.z-z
+   if(hypot(dx,dz)>60){if(person)person.visible=post.visible=false;return}
+   if(!person){
+    person=wayfarer(k.id,low);post=waypost(k.id,low)
+    scene.add(person,post)
+    person.position.set(x,height(x,z),z);post.position.set(px,height(px,z),z)
+    marker(x,height(x,z)+2.57,z,colour,.125)
+   }
+   person.visible=post.visible=true
+   person.rotation.y=Math.atan2(dx,dz);person.userData.tick(t)
+  })
+ }
  function spawn(){
   if(dungeon){
    for(let [i,x] of [-5,0,5].entries())runestone(x,i===1?6:11,i,(chapter?.sigils??symbols)[i]+' · Siegel',true)
@@ -287,6 +390,22 @@ export function field(r,canvas,s,api){
    if(solved.length===3)awaken()
   }else{
    guideAt(0,0,null)
+   for(const k of keepers)addKeeper(k)
+   if(roadStage(s)===6){
+    for(const b of beacons){
+     spot(b.x,b.z,b.name,'skyways',b.id,4.5)
+     wildSlots.push({x:b.x+9,z:b.z,type:b.sign,variant:false,scale:1.55})
+     let dial=null
+     fx.push(t=>{
+      if(dist(b,player)>84){if(dial){dispose(dial);dial=null}return}
+      if(!dial){dial=astrolabe(b,height);scene.add(dial)}
+      dial.userData.tick(t,s.wildheart.beacons.includes(b.id))
+     })
+    }
+   }else{
+    const boundary=frontier(scene,s,height)
+    fx.push(t=>boundary(t,player))
+   }
    for(const h of chapterHubs){
     const c=chapterAt(h.id)
     guideAt(h.x,h.z,c)
@@ -357,11 +476,12 @@ export function field(r,canvas,s,api){
    x=p.x;z=p.z;zone='green'
   }
   if(dest&&zone===dest.dungeon&&!s.journey[dest.id].key)return false
-  if(zone==='temple'&&!s.rpg.key&&!s.boss)return false
+  if(zone==='temple'&&(!s.rpg.key||!s.wilds.open)&&!s.boss&&s.zone!=='temple')return false
   if(active&&zone==='temple'&&!dungeon)s.forestEntrance=player.x>98?'east':'north'
-  endTrial()
+  endDuel();endTrial()
   if(active&&!dungeon&&zone==='green'&&lastSettings===settings()){
-   warp(x??0,z??12);save();return true
+   if(!warp(x??0,z??12))return false
+   save();return true
   }
   chapter=chapterAt(zone)
   progression=chapter?s.journey[chapter.id]:s
@@ -375,15 +495,19 @@ export function field(r,canvas,s,api){
   r.setPixelRatio(min(devicePixelRatio,low?1:s.quality==='Ultra'?2:s.quality==='Medium'?1.1:1.45));resize()
   roaming.clear();walls=[];spots=[];fx=[];creatures=[];preview=false;awake=false
   map=(dungeon?temple:green)({scene,block,low,s,chapter,solved})
-  district=null
-  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,save,win,chapter,solved,nearbySites,death:()=>{
-   endTrial()
-   const nearest=dungeon?null:chapterHubs.filter(h=>s.hubs.includes(h.id)&&dist(h,player)<hypot(player.x,player.z-12)).sort((a,b)=>dist(a,player)-dist(b,player))[0]
+  district=null;lastStage=-1;wildSlots=dungeon?[]:sightings(ecologyEnvironment(s))
+  combat=battle({scene,s,player,height,move,hero:anchor,dungeon,toast,sound,save,win,chapter,solved,nearbySites,visiblePath,death:()=>{
+   endDuel();endTrial()
+   const loss=revive(s)
+   const nearest=dungeon?null:chapterHubs.filter(h=>allowed(h.x,h.z)&&s.hubs.includes(h.id)&&dist(h,player)<hypot(player.x,player.z-12)).sort((a,b)=>dist(a,player)-dist(b,player))[0]
    warp(nearest?.x??0,dungeon?15:(nearest?.z??0)+12)
-   toast('Zurück am sicheren Wegpunkt · Deine Funde bleiben erhalten.')
+   save();api.hud?.();toast('Zurück am Wegpunkt · '+(loss?'−'+loss+' Gold · ':'')+'Ausrüstung und Gefährten bleiben.')
   }})
   spawn()
-  if(!warp(x??0,z??(dungeon?15:12)))warp(0,dungeon?15:12)
+  if(!warp(x??0,z??(dungeon?15:12))){
+   if(!dungeon&&Number.isFinite(x)&&Number.isFinite(z)&&!allowed(x,z))s.oldTrail={x,z}
+   warp(0,dungeon?15:12)
+  }
   anchor.rotation.y=PI;rebuild()
   map.update(time,0,player);updateCamera(1);lastSettings=settings();save()
  }
@@ -394,8 +518,8 @@ export function field(r,canvas,s,api){
   if(lastSettings!==settings())return start(s.zone,player.x,player.z)
   if(visual!==JSON.stringify([s.style,s.rpg.armor,s.rpg.weapon,s.rpg.pet,s.rpg.charm,s.rpg.rune,s.fauna?.visual]))rebuild()
  }
- function nearest(){return sites().filter(o=>dist(o,player)<o.rad&&(!trial||o.page!=='trials')&&!(['secret','chapterSecret'].includes(o.page)&&progression.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
- function interact(){let o=nearest();if(o?.page==='wild')wildAction(o.arg);else if(o)go(o.page,o.arg);else go('campaign')}
+ function nearest(){return duel?null:sites().filter(o=>dist(o,player)<o.rad&&(!trial||!['trials','skyways'].includes(o.page))&&!(['secret','chapterSecret'].includes(o.page)&&progression.secret)).sort((a,b)=>dist(a,player)-dist(b,player))[0]}
+ function interact(){if(duel)return;let o=nearest();if(o?.page==='wild')wildAction(o.arg);else if(o)go(o.page,o.arg);else go('campaign')}
  function cast(i){if(!api.busy()&&active){if(i===4){if(jump<=.001)vy=6.4*travelBoost(s,'jump')}else combat.cast(i)}}
  function reset(){held={};joy=[0,0];drag=null;aim=null}
  function key(e){
@@ -406,6 +530,7 @@ export function field(r,canvas,s,api){
   if(e.repeat)return
   let k=e.code
   if(k==='KeyF')interact()
+  if(k==='KeyG')startCatch()
   let route={KeyM:'continent',KeyJ:'quests',KeyI:'gear',KeyB:'forge',KeyL:'daily',KeyP:'profile',KeyH:'book',KeyC:'campaign'}[k]
   if(route)go(route)
   let a=['Digit1','Digit2','Digit3','Digit4','Space'].indexOf(k)
@@ -452,11 +577,12 @@ export function field(r,canvas,s,api){
    if(held.Digit1||held.Mouse)combat.cast(0)
    vy-=dt*16;jump=max(0,jump+dt*vy);if(!jump)vy=0
    walk+=((n>.07?1:0)-walk)*min(1,dt*13)
-   combat.update(time,dt)
+   const beforeFalls=s.wildheart.falls
+   combat.update(time,dt,hypot(player.x-px,player.z-pz))
    checkpoint()
    stream()
    const biome=map.stream?region():null
-   if(hypot(player.x-px,player.z-pz)<3)travel(s,hypot(player.x-px,player.z-pz),district??biome?.id??s.zone)
+   if(s.wildheart.falls===beforeFalls&&hypot(player.x-px,player.z-pz)<3)travel(s,hypot(player.x-px,player.z-pz),district??biome?.id??s.zone)
    if(biome){
     s.wilds.currentName=biome.name
     if(!s.wilds.visited.includes(biome.id)){
@@ -473,6 +599,7 @@ export function field(r,canvas,s,api){
   hero.userData.run(elapsed,busy?0:walk,jump,state.casting>0,state.dodging>0)
   if(pet){
    pet.position.lerp(vec(player.x+cos(yaw)*1.12,player.y+1+sin(time*2.8)*.16,player.z-sin(yaw)*1.12+.6),min(1,dt*6))
+   if(pet.userData.grounded)pet.position.y=height(pet.position.x,pet.position.z)
    pet.rotation.y=anchor.rotation.y;pet.userData.tick(time)
   }
   updateCamera(dt);r.render(scene,camera)
@@ -482,6 +609,7 @@ export function field(r,canvas,s,api){
    let o=objective(),m=vec(o[1],height(o[1],o[2])+2.65,o[2])
    let front=m.clone().sub(camera.position).dot(camera.getWorldDirection(vec()))>0
    m.project(camera)
+   if(trial||duel||dungeon)state.catchable=null
    api.overlay({state,player,yaw,near:nearest(),dungeon,spots:sites().filter(p=>p.loot!=='chest'||dist(p,player)<5),creatures:creatures.concat([...roaming.values(),...trial?.roots??[]]),objective:o,aim:front?m:null})
   }
  }
@@ -506,5 +634,5 @@ export function field(r,canvas,s,api){
    drag=null
   }
  }
- return {start,tick,challenge,valid,refresh,reset,key,pointer,up:e=>held[e.code]=false,resize,cast,interact,warp,position:()=>player,joy:(x,z)=>joy=[x,z],preview(style){preview=true;rebuild(style)},unpreview(){if(preview){preview=false;rebuild()}},photo(){r.render(scene,camera)},stop(){active=false;reset();if(scene){combat.clear();anchor.removeFromParent();dispose(scene);scene=null}}}
+ return {start,tick,challenge,fly,compete,startCatch,valid,refresh,reset,key,pointer,up:e=>held[e.code]=false,resize,cast,interact,warp,position:()=>player,joy:(x,z)=>joy=[x,z],preview(style){preview=true;rebuild(style)},unpreview(){if(preview){preview=false;rebuild()}},photo(){r.render(scene,camera)},stop(){active=false;reset();if(scene){combat.clear();anchor.removeFromParent();dispose(scene);scene=null}}}
 }

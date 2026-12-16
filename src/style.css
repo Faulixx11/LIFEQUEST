@@ -251,3 +251,28 @@ body.adventure{--ink:#243244;--deep:#236462;--paper:#fffaed}
 body.adventure:not(.open) #toast.show{bottom:calc(19% + 63px);font-size:14px;padding:9px 16px}
 @media(max-width:850px){body.adventure:not(.open) #toast.show{bottom:calc(32% + 60px);max-width:70vw}}
 @media(max-height:500px){body.adventure:not(.open) #toast.show{bottom:calc(26% + 57px);font-size:12px;padding:7px 12px}}
+
+/* Wildherz · Liveziel, Feldbindung und Liga */
+#objective:before{content:attr(data-act) "   •   " attr(data-place)}
+#realmUI .pathDial{display:inline-block;color:#ffdd85;font:15px/1 system-ui;rotate:-90deg;margin-right:6px}
+#realmUI #near{display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:90vw}
+#near:empty{display:none!important}
+#realmUI #near [data-nav=capture]{background:#0d534d;border-color:#96ffd2;color:#eefff6}
+#foe:not(:empty){border-radius:8px;max-width:310px;font:600 12px/1.35 system-ui;color:#fcecc4;padding:7px 12px;background:#102533e6;box-shadow:0 3px 14px #06141b46}
+#foe b{font:700 15px Georgia;color:white}
+#foe progress{height:9px;margin:3px 0}
+.pulseCard{background:#122c38;color:#fff4d8;border-radius:12px;padding:18px;text-align:center}
+.pulseCard #aether-model{border-radius:8px;background:radial-gradient(closest-side,#467277,#122c38)}
+.pulseCard small{color:#b6dfcf}
+.pulseCard #bondCount{color:#ffdc91;margin:.55em auto;font:700 16px system-ui}
+.pulseCard canvas{max-height:24vh;object-fit:contain}
+#pulseBar{position:relative;height:34px;background:#051823;border-radius:9px;box-shadow:0 0 0 1px #558784;margin:18px 4px}
+#pulseBar.miss{box-shadow:0 0 0 2px #f88d76}
+#pulseBar b,#pulseBar i{position:absolute;display:block}
+#pulseBar b{top:0;bottom:0;background:repeating-linear-gradient(120deg,#0d906c 0 6px,#198360 6px 12px);border:2px solid #85ffc0;border-radius:5px}
+#pulseBar i{top:-6px;bottom:-6px;left:0;width:5px;translate:-50% 0;background:white;box-shadow:0 0 6px 1px #9ff;border-radius:5px}
+.rival{display:flex;align-items:center;gap:.6em;border-top:1px solid #84613940;padding:10px 0}
+.rival small{margin-left:auto}
+.closed-place{font-weight:600;background:#74504711;border:1px solid #916d5338;border-radius:6px;padding:7px}
+@media(max-height:550px){#realmUI #near button{padding:5px 10px;font-size:12px}#foe:not(:empty){font-size:11px;top:21%;padding:5px 8px}#foe b{font-size:13px}}
+@media(max-width:600px) and (min-height:551px){#foe:not(:empty){top:max(216px,30%)}}

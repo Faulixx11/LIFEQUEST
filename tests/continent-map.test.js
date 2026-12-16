@@ -26,6 +26,7 @@ test('navigation retains known IDs, suspends in dungeons and respects the crysta
 
 test('follow guided turns across every chapter and trial without wet shortcuts',()=>{
  const s=state(),p={x:0,z:12}
+ s.journey={coast:{won:true},peak:{won:true},eldoria:{won:true}}
  const dry=(x,z)=>Math.max(Math.abs(x),Math.abs(z))<48?
   !(Math.abs(x)>6&&Math.abs(x)<26&&z>8&&z<11.5):
   roadDistance(x,z)<3&&waterBlend(x,z,s.wilds.seed)>.2

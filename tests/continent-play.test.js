@@ -132,8 +132,11 @@ test('actual challenge actors, pair, retreat reset, one-time treasure choices an
  s.rpg.power=900;s.rpg.armorBonus=40
  const {f,opened}=game(s)
  assert.equal(f.challenge('amber'),false)
- f.warp(-96,10);assert.equal(f.challenge('amber'),false)
+ assert.equal(f.warp(-96,10),false);assert.equal(f.challenge('amber'),false)
  s.boss=true
+ assert.equal(f.warp(-96,10),false)
+ for(const j of Object.values(s.journey))j.won=true
+ assert.ok(f.warp(-96,10))
  assert.equal(f.challenge('amber'),true)
  assert.equal(f.challenge('amber'),false)
  f.warp(0,12)
@@ -142,6 +145,7 @@ test('actual challenge actors, pair, retreat reset, one-time treasure choices an
  for(const t of trials){
   f.warp(t.x,t.z)
   if(t.id==='astra'){
+   s.journey.eldoria.won=false
    assert.equal(f.challenge(t.id),false)
    s.journey.eldoria.won=true
   }
@@ -159,4 +163,74 @@ test('actual challenge actors, pair, retreat reset, one-time treasure choices an
  assert.equal(s.coins,320)
  assert.equal(roadBonus(s),1.5)
  f.stop()
+})
+
+import {beacons} from '../src/skyways.js'
+import {keepers,circuit,catchPattern,caughtBeat,initWildheart} from '../src/wildheart.js'
+
+test('Wildherz · two beats, no duplicate bond ticket, no unearned battle rewards',()=>{
+ const s=state(),{f,opened}=game(s)
+ const pattern=catchPattern(1,false)
+ assert.ok(!caughtBeat(pattern,0,20))
+ assert.ok(caughtBeat(pattern,1,.31*pattern.duration))
+ for(let i=0;i<100;i++)f.tick(.05)
+ f.startCatch()
+ const [page,ticket]=opened.pop()
+ assert.equal(page,'wildBond')
+ assert.equal(ticket.id,'seedhog')
+ assert.equal(ticket.finish(true),true)
+ assert.equal(ticket.finish(true),false)
+ assert.deepEqual(s.bestiary,[])
+ assert.equal(s.xp,0)
+ f.stop()
+})
+test('Wildherz · all 12 relays and 8 distant beacons in a live field, portals and persistence',()=>{
+ const s=state()
+ s.wilds.open=s.boss=true
+ for(const j of Object.values(s.journey))j.won=true
+ s.rpg.power=900;s.rpg.armorBonus=40
+ const {f,opened}=game(s)
+ const resolve=page=>{
+  for(let n=0;n<250&&!opened.length;n++){f.cast(0);f.tick(.05)}
+  assert.equal(opened.pop()?.[0],page)
+ }
+ for(let rank=0;rank<3;rank++)for(const k of keepers){
+  assert.ok(f.warp(k.x,k.z+1.35))
+  assert.equal(circuit(s,k).rank,rank)
+  assert.ok(f.compete(k.id),k.id)
+  assert.equal(f.compete(k.id),false)
+  resolve('ribbon')
+  assert.equal(s.wildheart.medals[k.id],rank+1)
+ }
+ for(const b of beacons){
+  assert.equal(f.fly(b.id),false)
+  assert.ok(f.warp(b.x,b.z))
+  f.tick(.05)
+  assert.equal(f.challenge(b.id),false)
+  s.fauna.observed.push(b.sign)
+  assert.ok(f.challenge(b.id),b.id)
+  resolve('skyways')
+  assert.ok(f.fly(b.id))
+ }
+ const restored=structuredClone(s)
+ initWildheart(restored)
+ assert.deepEqual(restored.wildheart.beacons,beacons.map(b=>b.id))
+ assert.deepEqual(restored.wildheart.medals,{lea:3,rio:3,skye:3,noor:3})
+ f.stop()
+})
+test('Empty travel supplies affect walking only, respawn cost is capped and pauses are safe',()=>{
+ const s=state()
+ s.coins=1000;s.survival.water=0
+ const {f}=game(s)
+ for(let n=0;n<80;n++)f.tick(.05)
+ assert.equal(s.wildheart.life,108)
+ s.wildheart.life=1
+ f.stop()
+ const {f:g}=game(s)
+ g.joy(1,0);for(let n=0;n<12&&!s.wildheart.falls;n++)g.tick(.055)
+ assert.equal(s.wildheart.falls,1)
+ assert.equal(s.coins,975)
+ assert.equal(s.survival.water,55)
+ assert.equal(s.wildheart.life,108)
+ g.stop()
 })

@@ -1,8 +1,10 @@
 import {avenue,promenade} from './promenade.js'
+import {makeRegionalAsset} from './art-assets/regional-kit.js'
 // Fixed geographic landmarks amid repeatable 32 m cells. All random choices are
 // local to a coordinate so unloading, graphics quality and travel order are safe.
 import * as T from 'three'
 import {atlasWater} from './world-atmosphere.js'
+import {atlasSoil,paintTrail,foliagePalette,meadow,meadowMaterial,wildForms,tree,skyIsle} from './wild-scenery.js'
 import {terrainGeometry} from './world-terrain.js'
 import {extraBiomes,atlasBiome,regionAnchors,roadDistance as road,pondDistance as pond,waterBlend,waterLevel,pointInCell,chunkOrder,spatialHash as hash} from './world-atlas.js'
 import {chapterHubs,chapterHubAt,chapterWorldPoint,chapterLocalPoint,hubSurface,hubReserved,hubStructuresInChunk,drawHubStructure} from './world-hubs.js'
@@ -205,9 +207,10 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  const w=s.wilds,seed=w.seed,height=landscape(village,seed)
  const cells=new Map(),terrainEdges=new Map(),paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const waterFx=atlasWater(low),water=waterFx.material
- const amber=new T.Color(0xdac394),sky=new T.Color(0xb4e3e3)
+ const soil=atlasSoil(),clock={value:0},leaves=meadowMaterial(clock)
+ const sky=new T.Color(0xb4e3e3)
  const winterTint=new T.Color(0xdbeaf0),autumnTint=new T.Color(0xb89c62)
- const forms={box:new T.BoxGeometry(),stone:new T.DodecahedronGeometry(1),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
+ const forms={...wildForms(low),box:new T.BoxGeometry(),stone:new T.DodecahedronGeometry(1),cone:new T.ConeGeometry(1,1,7),crystal:new T.OctahedronGeometry()}
  const temp=new T.Object3D()
  function terrainColor(x,z,y){
   const vertexBiome=biomeAt(x,z,seed),col=new T.Color(vertexBiome.ground)
@@ -219,7 +222,12 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   }
   if(snow&&!['sun','dunes','dragon','coast'].includes(vertexBiome.id))col.lerp(winterTint,.25)
   else if(autumn&&['oak','redwood','willow','heath'].includes(vertexBiome.shape))col.lerp(autumnTint,.18)
-  col.lerp(amber,1-smooth(1.2,2.4,road(x,z))).lerp(sky,1-smooth(1,2.4,y))
+  const hub=chapterHubAt(x,z,36)
+  if(hub){
+   const garden=hub.id==='eldoria'?0x68b37f:hub.id==='peak'?0xc1dbef:0x91ce72
+   col.lerp(new T.Color(garden),.86*(1-smooth(18,36,hypot(x-hub.x,z-hub.z))))
+  }
+  col.lerp(sky,1-smooth(1,2.4,y))
   col.multiplyScalar(.81+.2*hash(x*10,z*10,seed)+.12*sin(.35*x+.22*z))
   return col
  }
@@ -231,11 +239,23 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   if(cell.terrain?.geometry.userData.terrain.near===near)return false
   const {cx,cz,group}=cell
   const geo=terrainGeometry({cx,cz,low,near,height,color:terrainColor,edgeCache:terrainEdges})
+  paintTrail(geo,cell)
+  if(cell.meadow){
+   cell.meadow.removeFromParent();cell.meadow.geometry.dispose();cell.meadow=null
+  }
+  if(near){
+   const grass=meadow(geo,cell,seed,low,cell.palette)
+   if(grass){
+    const patch=new T.Mesh(grass,leaves)
+    patch.name='atlas-meadow:'+cx/32+','+cz/32
+    patch.receiveShadow=true;group.add(patch);cell.meadow=patch
+   }
+  }
   if(cell.terrain){
    const old=cell.terrain.geometry
    cell.terrain.geometry=geo;old.dispose()
   }else{
-   const ground=new T.Mesh(geo,paint)
+   const ground=new T.Mesh(geo,soil)
    ground.name='atlas-terrain:'+cx/32+','+cz/32
    ground.receiveShadow=true;group.add(ground);cell.terrain=ground
   }
@@ -258,8 +278,9 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
   const layout=propLayout(cell,seed)
   cell.group=group;cell.walls=layout.walls
   scene.add(group)
-  let k=0
-  const rand=()=>hash(i,j,seed+(++k)*53)
+  const hub=chapterHubAt(cx,cz,42)
+  cell.hub=hub
+  cell.palette=foliagePalette(hub?.id==='eldoria'?{id:'blossom',shape:'willow'}:region,snow,autumn)
   if(max(abs(i),abs(j))>=2)setTerrain(cell,near)
   // Bake each cell's static trees, masonry and rocks into one draw call.
   const xyz=[],normal=[],rgb=[],v=new T.Vector3(),nm=new T.Matrix3()
@@ -271,7 +292,9 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     const p=index?index.getX(n):n
     v.fromBufferAttribute(attributes.position,p).applyMatrix4(temp.matrix).toArray(xyz,xyz.length)
     v.fromBufferAttribute(attributes.normal,p).applyMatrix3(nm).toArray(normal,normal.length)
-    rgb.push(col.r,col.g,col.b)
+    const tint=attributes.color
+    if(tint)rgb.push(col.r*tint.getX(p),col.g*tint.getY(p),col.b*tint.getZ(p))
+    else rgb.push(col.r,col.g,col.b)
    }
   }
   if(max(abs(i),abs(j))===2&&min(abs(i),abs(j))<2){
@@ -287,55 +310,53 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
    }
   }
   if(max(abs(i),abs(j))>=2){
-   for(let n=0;n<66;n++)rand()
+   const pal=cell.palette
    for(const {x,z,r,n} of layout.props){
     const y=height(x,z),c=region.accent
     if(n%4===0){
-     place('stone',0x7a777b,x,y,z,r,.71*r,r,.3,n)
-    }else if(region.shape==='palm'){
-     place('box',0x806044,x,y+2.6*r,z,.32,5.2*r,.32,.13)
-     for(let q=0;q<7;q++){
-      const a=q*PI*2/7
-      place('stone',c,x+cos(a)*1.25*r,y+5*r,z+sin(a)*1.25*r,1.65*r,.27*r,.59*r,0,-a)
-     }
-    }else if(region.shape==='redwood'){
-     place('box',0x75452c,x,y+3.1*r,z,.74*r,6.2*r,.74*r)
-     for(let q=0;q<3;q++)place('cone',c,x,y+(5+q*1.6)*r,z,(2-q*.42)*r,3.8*r,(2-q*.42)*r,0,n)
-    }else if(region.shape==='willow'){
-     place('box',0x644d42,x,y+1.5*r,z,.47*r,3.2*r,.47*r)
-     place('stone',c,x,y+3.3*r,z,2.1*r,1.3*r,2.1*r)
-     for(let q=0;q<5;q++){
-      const a=q*PI*2/5
-      place('cone',c,x+cos(a)*1.6*r,y+2.1*r,z+sin(a)*1.6*r,.4*r,2.4*r,.4*r,PI)
-     }
+     const stone=region.id==='peak'||region.id==='frost'?0x7195ac:0x686075
+     place('stone',stone,x,y,z,r,.79*r,r,.3,n)
+     place('crown',pal[2],x-.12*r,y+.45*r,z,.96*r,.38*r,.95*r,.29,n)
+     place('crown',stone,x+.66*r,y,z+.45*r,.76*r,.5*r,.58*r,.17,n)
+    }else if(['oak','willow','pine','redwood','palm'].includes(region.shape)){
+     tree(place,region.shape,pal,x,y,z,r,n+x,low)
     }else if(region.shape==='cactus'){
-     place('box',c,x,y+1.3*r,z,.56*r,2.6*r,.56*r)
+     place('basalt',pal[1],x,y+1.24*r,z,.36*r,2.74*r,.36*r)
+     place('crown',pal[2],x,y+2.55*r,z,.34*r,.33*r,.35*r)
      for(const q of [-1,1]){
-      place('box',c,x+q*.5*r,y+1.1*r,z,1.1*r,.36*r,.39*r)
-      place('box',c,x+q*.85*r,y+1.6*r,z,.35*r,1.2*r,.35*r)
+      const top=y+(1.6+.32*q)*r,px=x+q*.74*r
+      place('basalt',pal[1],x+q*.36*r,top-.44*r,z,.22*r,.86*r,.22*r,-q*1.25)
+      place('basalt',c,px,top,z,.22*r,.89*r,.22*r)
+      place('crown',pal[3],px,top+.51*r,z,.22*r,.19*r,.22*r)
      }
     }else if(region.shape==='basalt'){
-     for(let q=-1;q<=1;q++)place('box',q?c:region.ground,x+q*.55*r,y+(1.6-abs(q)*.6)*r,z,.63*r,(3.2-abs(q)*1.2)*r,.7*r,0,n)
+     for(let q=-1;q<=1;q++){
+      const h=r*(q?2.54+sin(n+q):5.3+1.6*cos(n))
+      place('basalt',pal[q+1],x+q*.69*r,y+h*.5-.3,z,.72*r,h+.74,.74*r,0,n)
+      place('basalt',pal[3],x+q*.69*r,y+h-.23,z,.67*r,.18,.69*r,0,n)
+     }
     }else if(region.shape==='heath'){
-     place('stone',c,x,y+.55*r,z,1.25*r,.63*r,1.25*r)
-     for(let q=-1;q<=1;q++)place('cone',region.ground,x+q*.44*r,y+1*r,z,.29*r,1.3*r,.29*r,q*.2,n)
-    }else if(region.shape==='pine'){
-     place('box',0x664334,x,y+r,z,.38,3*r,.38)
-     for(let q=0;q<3;q++)place('cone',q===2&&region.id==='frost'?0xe0f3ff:c,x,y+(2+q*1.52)*r,z,(2-q*.38)*r,3.8*r,(2-q*.38)*r)
-    }else if(region.shape==='oak'){
-     place('box',0x644335,x,y+1.6*r,z,.5,4*r,.5)
-     place('stone',c,x,y+3.45*r,z,2*r,1.52*r,1.9*r,0,n)
-     place('stone',new T.Color(c).multiplyScalar(1.6),x+.5,y+4.4*r,z,1.55*r,1.15*r,1.37*r,.25,n)
+     place('crown',pal[0],x,y+.39*r,z,1.35*r,.7*r,1.36*r)
+     for(let q=0;q<7;q++){
+      const a=q*2.4+n
+      place('crown',pal[1+q%3],x+.71*r*cos(a),y+.79*r,z+.61*r*sin(a),.44*r,.95*r,.39*r,-.63,-a)
+     }
     }else if(region.shape==='spire'){
-     for(let q=-1;q<=1;q++)place('crystal',q?c:region.ground,x+q*.61,y+1.3*r,z,.84*r,(q?2.54:4.7)*r,.95*r,-q*.4,n)
+     place('crown',pal[0],x,y,z,1.3*r,1.26*r,1.44*r)
+     for(let q=0;q<5;q++){
+      const a=n+q*2.4,d=q?.8*r:0,h=r*(q?1.95+.62*sin(a):4.58+.79*cos(n))
+      place('crystal',q?pal[q%3+1]:c,x+cos(a)*d,y+h*.45,z+sin(a)*d,.69*r,h,.8*r,q?-.49:.1,-a)
+     }
     }else{
-     for(let q of [-1,1])place('box',c,x+q,y+1.25*r,z,.8,4.7*r,.8)
+     for(let q of [-1,1]){
+      place('basalt',c,x+q,y+1.25*r,z,.58,4.7*r,.58,0,n)
+      for(let f of [.28,3.24])place('box',pal[0],x+q,y+f*r,z,1.21,.34,1.21)
+     }
      place('box',0x504757,x,y+3.6*r,z,3.6,.64,1.12)
+     place('box',pal[2],x,y+3.6*r+.36,z,3.85,.13,1.24)
+     place('crystal',pal[3],x,y+3.6*r,z,.52,.86,.81)
+     place('crown',pal[1],x+.87,y+3.6*r+.49,z,1.12,.52,.85,.27,n)
     }
-   }
-   for(let n=0;n<(low?46:135);n++){
-    const x=cx+rand()*32-16,z=cz+rand()*32-16
-    if(road(x,z)>1.85&&pond(x,z)>8&&height(x,z)>waterLevel+.3&&!chapterHubAt(x,z,28)&&!cell.landmarks.some(p=>hypot(p.x-x,p.z-z)<7))place('cone',n%5?region.accent:0xffe6ad,x,height(x,z)+.08,z,.13,.35+rand()*.49,.14,.29,n)
    }
   }
   if(i===2&&j===0){
@@ -348,7 +369,24 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     if(h>1)place('crystal',0x5cead2,x,y+h+.6,z,.26,.62,.26)
    }
   }
-  promenade(place,height,avenue(i,j),i,j,low)
+  const avenueProps=avenue(i,j)
+  for(const p of avenueProps){
+   if(p.kind!=='tree')continue
+   const {x,z,h}=p,shape=h.id==='peak'?'pine':h.id==='coast'?'palm':'oak'
+   const pal=foliagePalette({shape,id:h.id==='eldoria'?'blossom':h.id},false,false)
+   tree(place,shape,pal,x,height(x,z),z,1+.18*sin(193*x+z),z+x,low)
+  }
+  // Use blossoms instead of the tiny verge cones. Banners and lamp
+  // roofs keep their authored outlines and positions.
+  function plantAvenue(shape,tint,x,y,z,width,h,d,tilt,turn){
+   if(shape!=='cone'||width>.2)return place(shape,tint,x,y,z,width,h,d,tilt,turn)
+   place('crown',0x2d8363,x,y-.03,z,.27,.25,.23,tilt)
+   const top=y+.11+h*.34
+   place('crown',tint,x,top,z,.18,.13,.17,tilt)
+   place('crystal',0xffd457,x,top+.11,z,.067,.067,.067)
+  }
+  promenade(plantAvenue,height,avenueProps.filter(p=>p.kind==='lamp'),i,j,low)
+  for(const h of chapterHubs)if(round(h.x/32)===i&&round((h.z-39)/32)===j)skyIsle(place,h)
   // Authored buildings are batched into their own world chunk, not a separate scene.
   for(const p of hubStructuresInChunk(i,j))drawHubStructure(place,height,p,p.hub,low)
   // Landmark meshes stay after the associated discovery reward is collected.
@@ -364,12 +402,17 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     continue
    }
    if(kind==='settlement'){
+    const style=['peak','glacier','frost'].includes(region.id)?'peak':
+     ['ruins','astral','crystal'].includes(region.id)?'eldoria':region.id==='coast'?'coast':'green'
+    const cabin=makeRegionalAsset('house',style,{low})
+    // Shrink the regional house uniformly into the existing camp footprint.
+    const scale=1.65/cabin.radius
     for(const d of [-1,1]){
      const px=x+d*4,pz=z-3,py=height(px,pz)
-     place('box',0xb9a382,px,py+1.05,pz,3.1,2.1,3)
-     place('cone',c,px,py+2.65,pz,2.5,1.7,2.5,0,PI/4)
-     place('box',0x5c423c,px,py+.7,pz+1.53,.76,1.4,.08)
-     for(const q of [-1,1])place('box',0xffd48d,px+q*.95,py+1.3,pz+1.54,.48,.48,.08)
+     const base=min(py,...[-1.4,1.4].flatMap(a=>[-1.3,1.3].map(b=>height(px+a,pz+b))))
+     place('box',stone,px,(py+base)*.5-.06,pz,2.92,py-base+.16,2.67)
+     for(const a of cabin.parts)place(a.shape,a.color,px+a.x*scale,py+a.y*scale,pz+a.z*scale,
+      a.w*scale,a.h*scale,a.d*scale,a.tilt,a.turn)
     }
    }else if(kind==='grotto'){
     // A sheltered walk-in rock alcove rather than a separate dungeon.
@@ -393,7 +436,12 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
    }else{
     const py=height(x,z-3)
     place('box',stone,x,py+.45,z-3,1.8,.9,1.8)
-    place('crystal',c,x,py+2.25,z-3,1.1,3.4,1.1)
+    place('crystal',c,x,py+2.65,z-3,.86,2.21,.86)
+    for(let n=0;n<18;n++){
+     const a=PI*n/9
+     place('box',n%3?trim:stone,x+1.65*cos(a),py+2.65+1.65*sin(a),z-3,.21,.56,.45,a)
+     if(n%3===0)place('crystal',0x8debe1,x+1.95*cos(a),py+2.65+1.95*sin(a),z-3,.23,.44,.2,a-PI/2)
+    }
    }
   }
   for(const p of sites){
@@ -465,7 +513,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
     cell.group.removeFromParent()
     cell.group.traverse(o=>{
      if(o.geometry&&!Object.values(forms).includes(o.geometry))o.geometry.dispose()
-     if(o.material&&o.material!==paint&&o.material!==water)o.material.dispose()
+     if(o.material&&o.material!==paint&&o.material!==water&&o.material!==soil&&o.material!==leaves)o.material.dispose()
     })
     cells.delete(id)
    }
@@ -542,6 +590,7 @@ export function wilds({scene,village,s,low,weather,snow=false,autumn=false}){
  }
  function update(t,dt,player){
   village.update(t,dt,player)
+  clock.value=t
   waterFx.update(t,village.environment?.day??1)
   if(w.open)strength=max(0,strength-dt*.72)
   veil.visible=strength>0

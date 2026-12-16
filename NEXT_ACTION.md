@@ -1,4 +1,4 @@
-# Fortsetzung nach AETHERIA 3.1
+# Fortsetzung nach AETHERIA 3.2
 
 1. Mit neuem Profil bis Astraion spielen und die Kämpfe mit normaler Ausrüstung abstimmen. Dabei insbesondere die Doppelprüfung, das Rücksetzen nach Niederlagen und das Postspiel überprüfen. Die Integrationstests verwenden vorbereitete Zustände.
 2. Auf echten Mobilgeräten Speicher, Bildzeiten an Zellgrenzen, Kamera, Touch, Offlinebetrieb und Wechsel alter Spielstände prüfen. Die Karte zeichnet Wasser vereinfacht und die Wegführung prüft nur die nächsten 20 Meter der Hauptwege.

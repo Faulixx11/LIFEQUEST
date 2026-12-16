@@ -13,13 +13,13 @@ export function daylight(seconds,initialHour=12,automatic=false,manual='Tag'){
  const angle=(hour-6)/24*TAU
  const day=smooth((sin(angle)+.12)/.65)
  const dusk=clamp(1-Math.abs(sin(angle))/.42)*(1-day*.55)
- return {hour,day,dusk,direction:[-cos(angle)*.76,max(.10,sin(angle)),.38]}
+ return {hour,day,dusk,direction:[-cos(angle)*.76-.53*day,max(.10,sin(angle)),.49]}
 }
-const defaults=[0xb8e4ed,1,1,0x99b1a2]
+const defaults=[0xaedfea,1,1,0x8c9ca3]
 const profiles={
  coast:[0xa2e1df,1.12,1.04,0x83aeb2],peak:[0xb9c9ed,1.21,.93,0x8798ba],
  frost:[0xc5deed,1.16,.94,0x91acc9],glacier:[0xbedcf1,1.2,.95,0x96aacc],
- shadow:[0x8589b0,1.48,.76,0x76658e],moon:[0x9ca5c5,1.24,.85,0x8293b4],
+ shadow:[0x9f87c4,1.24,.92,0x7b6090],moon:[0x9ca5c5,1.24,.85,0x8293b4],
  marsh:[0x9baea0,1.65,.85,0x819779],sun:[0xf2cc99,.84,1.12,0xc3a17c],
  dunes:[0xf2d5a5,.89,1.12,0xbd9e73],dragon:[0xc39c9b,1.14,.9,0x986c79],
  basalt:[0xb2a5b8,1.25,.84,0x877b9a],astral:[0xc2acd6,1.22,.85,0xa18cb7],
@@ -52,14 +52,14 @@ export function environmentController({scene,sun,hemi,sky,sunvector,low,weather,
   haze.lerp(col(0x9baebc),.3*d.day*rain).lerp(col(0xc2d5e5),.3*d.day*snow)
   scene.background.copy(haze)
   scene.fog.density=min(.036,(low?.018:.0124)*density*(1+.34*rain+.17*snow)*(1+.22*(1-d.day)))
-  sun.color.copy(col(0xaacbff)).lerp(col(0xfff0cc),d.day).lerp(col(0xffaf6a),d.dusk)
-  sun.intensity=mix(.67,mix(2.48,1.1,rain)*(1-.18*snow),d.day)*light
-  hemi.color.copy(col(0x7d9de5)).lerp(col(0xe5f4ff),d.day).lerp(col(0xffeded),d.dusk*.5)
+  sun.color.copy(col(0xafceff)).lerp(col(0xffefcd),d.day).lerp(col(0xffae69),d.dusk)
+  sun.intensity=mix(.74,mix(2.87,1.24,rain)*(1-.18*snow),d.day)*light
+  hemi.color.copy(col(0x7d9de5)).lerp(col(0xd4eaff),d.day).lerp(col(0xffeded),d.dusk*.5)
   hemi.groundColor.copy(ground).lerp(col(0x697999),1-d.day)
-  hemi.intensity=mix(.75,1.55,d.day)
+  hemi.intensity=mix(.88,1.56,d.day)
   sunvector.set(...d.direction).normalize()
   sky.material.uniforms.haze.value.copy(haze)
-  sky.material.uniforms.zenith.value.copy(col(0x0c103e)).lerp(col(0x218ed7).lerp(col(0x607c9f),cloud),d.day).lerp(col(0x856ba9),d.dusk*.8)
+  sky.material.uniforms.zenith.value.copy(col(0x0c103e)).lerp(col(0x1374d7).lerp(col(0x607c9f),cloud),d.day).lerp(col(0x856ba9),d.dusk*.8)
   sky.material.uniforms.night.value=1-d.day
   if(sky.material.uniforms.overcast)sky.material.uniforms.overcast.value=cloud
  }}

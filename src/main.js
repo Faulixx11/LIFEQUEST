@@ -1,3 +1,7 @@
+import {skyPage} from './skyways.js'
+import {initWildheart} from './wildheart.js'
+import {wildheartPage} from './wildheart-ui.js'
+import {roadStage,passage} from './story-road.js'
 import {equipment,reality,initRpg,grant,check,dailyTemplates} from './reality.js'
 import {normalizeContinent,currentPlace} from './continent.js'
 import {initTrials,trialPage} from './trials.js'
@@ -24,6 +28,7 @@ function prepare(s){
  checkForestKey(s)
  if(s.zone==='temple'&&!s.rpg.key&&!s.boss)s.zone='green'
  initFauna(s)
+ initWildheart(s)
  initEconomy(s)
  initGrand(s)
   return s
@@ -166,7 +171,7 @@ const form=(html,submit)=>'<form id="form">'+html+'<button type="submit" class="
 const onSubmit=f=>$('form').onsubmit=e=>{e.preventDefault();f(Object.fromEntries(new FormData(e.target)))}
 const gr=(...a)=>'<div class="grid">'+a.join('')+'</div>'
 const playerPortrait=()=>{let p=s.style;return `<svg viewBox="0 0 56 56"><path fill="${esc(p.shirt)}" d="M5 59q4-18 23-18t23 18"/><circle fill="${esc(p.hair)}" cx="28" cy="24" r="20"/><ellipse fill="${esc(p.skin)}" cx="28" cy="29" rx="17" ry="16"/><path fill="${esc(p.hair)}" d="M10 26Q8 4 29 6q18 1 18 20l-12-9q-3 5-14 6l4-5z"/><g fill="#382520"><ellipse cx="22" cy="29" rx="2" ry="3"/><ellipse cx="35" cy="29" rx="2" ry="3"/></g><path d="M25 35q3 4 6 0" fill="none" stroke="#632d20" stroke-width="1.8" stroke-linecap="round"/>${p.hat?'<path d="M9 19q2-16 19-16t19 16z" fill="'+esc(p.shirt)+'"/><rect x="7" y="15" rx="4" width="38" height="6" fill="#ffca58"/>':''}</svg>`}
-$('hud').addEventListener('click',e=>{let b=e.target.closest('[data-nav]');if(!b)return;sound();let page=b.dataset.nav;if(page==='interact')game.interact();else if(page==='photo')game.photo();else go(page,b.dataset.id)})
+$('hud').addEventListener('click',e=>{let b=e.target.closest('[data-nav]');if(!b)return;sound();let page=b.dataset.nav;if(page==='capture')game.startCatch();else if(page==='interact')game.interact();else if(page==='photo')game.photo();else go(page,b.dataset.id)})
 function hud(){
  if(!game)return
  document.body.classList.add('adventure');drawHUD()
@@ -199,7 +204,7 @@ const chapters=[
 ].map(([title,intro,desc,cat],i)=>({id:'story'+i,title,intro,desc,cat,min:[2,5,10,5,3,10,5,10,1,5,3,3,5,5,5,10,5,10,5,5][i],level:1,repeat:false,building:Math.max(0,cats.indexOf(cat))}))
 function residentQuests(){return s.people.flatMap((p,i)=>p.quest?[{id:'person'+i,title:p.quest,desc:p.quest,intro:p.name+' · '+p.role,cat:s.buildings[p.home]?.cat||'Spaß',level:1,min:10,building:p.home,repeat:false}]:[])}
 function find(id){return [...chapters,...s.custom,...quests,...residentQuests()].find(q=>q.id===id)}
-const api={s,hud,position:()=>game.position(),valid:(x,z)=>game.valid(x,z),challenge:id=>game.challenge(id),sparkles,find,sound,btn,nav,row,gr,card,field,select,form,onSubmit,day,dailyTemplates:()=>dailyTemplates(s),panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
+const api={s,hud,compete:id=>game.compete(id),fly:id=>game.fly(id),recoverTrail:()=>game.warp(s.oldTrail.x,s.oldTrail.z),position:()=>game.position(),valid:(x,z)=>game.valid(x,z),challenge:id=>game.challenge(id),sparkles,find,sound,btn,nav,row,gr,card,field,select,form,onSubmit,day,dailyTemplates:()=>dailyTemplates(s),panel,go,save,refresh,close,toast,esc,get categories(){return allCats()},award,backup,restore,download:()=>download(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}),'LIFEQUEST-'+day()+'.json'),upload,preview:style=>game.preview(style),level:lvl}
 $('hud').insertAdjacentHTML('beforeend','<section id="realmUI"></section>')
 async function openWorld(page,arg){
  if(game||leavingQuick)return
@@ -231,7 +236,7 @@ if(location.hash==='#quick'){
 let lastSpot=''
 function checkpoint(){
  if(!game||!storageOK||s.zone!=='green')return
- const {x,z}=game.position(),key=[x,z,s.survival.food,s.survival.water].join(',')
+ const {x,z}=game.position(),key=[x,z,s.survival.food,s.survival.water,s.wildheart.life].join(',')
  if(lastSpot===key)return
  lastSpot=key
  save()
@@ -252,6 +257,7 @@ function go(page,arg,replace=false){
  if(page==='story')page='grand'
  if(page==='bag')page='supplies'
  if(page==='legend')page='fauna'
+ if(wildheartPage(page,arg,api)||skyPage(page,arg,api))return
  if(continentPage(page,arg,api)||trialPage(page,arg,api))return
  if(bookPage(page,arg,api)||grandPage(page,arg,api)||faunaPage(page,arg,api)||economyPage(page,arg,api))return
  if(page==='map')return go('continent',arg,true)
@@ -368,12 +374,21 @@ function overlay({state:v,player:p,yaw,near,dungeon,spots,creatures,objective:o,
  $('health').style.width=100*v.hp/v.maxHp+'%';$('energy').style.width=100*v.stamina/v.maxStamina+'%'
  let d=Math.round(Math.hypot(p.x-o[1],p.z-o[2]))
  const act=chapterAt(currentPlace(s))?.act??(s.boss?campaign.find(ch=>!s.journey[ch.id].won)?.act??'✧':'I')
- $('objective').innerHTML='<small>✦ &nbsp; '+esc(s.realm)+' &nbsp; / &nbsp; Akt '+act+'</small>'+esc(o[0])+' · '+(d+' m')
+ const bearing=Math.atan2(o[1]-p.x,p.z-o[2])+yaw
+ $('objective').innerHTML='<i class="pathDial" style="transform:rotate('+bearing+'rad)" aria-hidden="true">➤</i>'+esc(o[0])+' · '+d+' m'
+ $('objective').dataset.act=act==='✧'?'✧':act
  $('marker').hidden=!aim||aim.z>1||Math.abs(aim.x)>.95||Math.abs(aim.y)>.92||d<3
  if(aim){$('marker').style.left=(aim.x+1)*50+'%';$('marker').style.top=(1-aim.y)*50+'%'}
- if($('near').dataset.label!==(near?.label||'')){$('near').dataset.label=near?.label||'';$('near').innerHTML=near?'<button data-nav="interact"><kbd>F</kbd>'+esc(near.label)+'</button>':''}
- const f=v.target
- $('foe').innerHTML=f?'<b>'+esc(f.name)+(f.level?' · St. '+esc(f.level):'')+'</b><progress max="'+f.maxHp+'" value="'+f.hp+'"></progress>'+esc(f.warning||''):esc(v.guide?.text??'')
+ const f=v.target,catchable=v.catchable
+ const actions=(near?.label||'')+'|'+(catchable?.ready?f.name:'')
+ if($('near').dataset.label!==actions){
+  $('near').dataset.label=actions
+  $('near').innerHTML=(near?'<button data-nav="interact"><kbd>F</kbd>'+esc(near.label)+'</button>':'')+
+   (catchable?.ready?'<button data-nav="capture"><kbd>G</kbd>Fangen · '+esc(f.name)+'</button>':'')
+ }
+ const warning=f?.warning
+ const hint=catchable&&!catchable.ready?catchable.hint:''
+ $('foe').innerHTML=f?'<b>'+esc(f.name)+' · St. '+f.level+'</b><progress max="'+f.maxHp+'" value="'+f.hp+'"></progress>'+esc(warning||hint):esc(v.guide?.text??'')
  $('realmUI').style.boxShadow=v.hurt>0?'inset 0 0 85px #ff432885':''
  for(let [i,e] of [...document.querySelectorAll('#powers em')].entries())e.textContent=v.cooldowns[i]>.4?Math.ceil(v.cooldowns[i]):''
  let c=$('mini').getContext('2d');c.save();c.fillStyle=dungeon?'#242437':'#334f43';c.fillRect(0,0,270,270)
@@ -395,8 +410,8 @@ function overlay({state:v,player:p,yaw,near,dungeon,spots,creatures,objective:o,
 function storyPage(page,i){
  let r=s.rpg
  let chain=card('<h4>Schlüssel zum Waldtempel</h4><p>'+(r.key?'✓ Der Weg steht dir dauerhaft offen.':'Erlebe drei echte Aktivitäten, darunter eine kreative, oder fünf frei gewählte. Auch Erholung zählt. Alternativ befreie Sylvar und besuche die drei Schreine.')+'</p><b>'+r.experiences+' Erlebnisse · '+r.essence+' Essenz · '+r.treasure+' Schatzpunkte</b>'+row(nav('Dauerquests','daily',null,''),nav('Challenges','epic'),nav('Schatzkammer','vault')),'accent')
- if(page==='elara')return panel('Elara · Wegweiserin',card('<h3>„Du kommst aus der Welt hinter dem Riss?“</h3><p>Als der Himmel zerbrach, verstummte Elyr. Jetzt bewacht er den Tempel sogar vor uns. Dieses Buch bindet die Essenz deiner Erlebnisse. Ein Bild, eine Entdeckung oder ein freier Nachmittag können sein Siegel lösen.</p>')+btn(s.met?'Questbuch öffnen':'Questbuch annehmen',()=>{s.met=true;save();go('reality')}))
- if(page==='campaign'||page==='portal')return panel(s.boss?'Reise durch Aetheria':'I · Der Riss',regionsButton(api)+card(s.boss?(campaign.find(ch=>!s.journey[ch.id].won)?.story??'Die Straße der vier Lichter wartet auf dich.'):s.zone==='temple'?'Suche drei Siegel. Das Blatt erwacht vor dem Mond. Der Stern leuchtet zuletzt. Jenseits des Tores wartet Elyr.':'Sprich mit Elara auf dem Weg, folge der Straße nach Norden über die Brücke und suche den leuchtenden Torbogen.')+(page==='portal'&&r.key?btn('Waldtempel betreten',()=>travelZone('temple',0,15),'full sun'):'')+chain+row(nav('Ostweg','trail'),nav('Weltkarte','continent'),nav('Echte Abenteuer','reality'),nav('Schmiede','forge'),nav('Abenteuerpfad','grand'),s.boss?nav('Trophäe','display'):''))
+ if(page==='elara')return panel('Elara · Wegweiserin',card('<h3>„Du kommst aus der Welt hinter dem Riss?“</h3><p>Als der Himmel zerbrach, verstummte Elyr. Jetzt bewacht er den Tempel sogar vor uns. Dieses Buch bindet die Essenz deiner Erlebnisse. Ein Bild, eine Entdeckung oder ein freier Nachmittag können sein Siegel lösen.</p><p>Geh zum Ostweg und suche Sylvar. Du kannst den Schlüssel auch allein im Spiel verdienen. Lea beim gestreiften Wegposten zeigt dir die Wilde Liga.</p>')+btn(s.met?'Questbuch öffnen':'Questbuch annehmen',()=>{s.met=true;save();go('reality')}))
+ if(page==='campaign'||page==='portal')return panel(s.boss?'Reise durch Aetheria':'I · Der Riss',regionsButton(api)+card(s.boss?(campaign.find(ch=>!s.journey[ch.id].won)?.story??'Die Straße der vier Lichter wartet auf dich.'):s.zone==='temple'?'Suche drei Siegel. Das Blatt erwacht vor dem Mond. Der Stern leuchtet zuletzt. Jenseits des Tores wartet Elyr.':'Folge dem goldenen Ziel. '+passage[roadStage(s)])+(page==='portal'&&r.key&&(s.wilds.open||s.boss)?btn('Waldtempel betreten',()=>travelZone('temple',0,15),'full sun'):'')+chain+row(nav('Ostweg','trail'),nav('Weltkarte','continent'),nav('Echte Abenteuer','reality'),nav('Schmiede','forge'),nav('Abenteuerpfad','grand'),s.boss?nav('Trophäe','display'):''))
  if(page==='trail'){
   const pos=game.position(), w=s.wilds
   const here=s.zone==='green'?biomeAt(pos.x,pos.z,w.seed).name:regionName(s.zone)

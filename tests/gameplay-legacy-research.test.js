@@ -20,9 +20,9 @@ const distance=id=>{
   const p=researchWindow(id,species[id],null)
   return (p.min+p.range)/2
 }
-test('Twenty field pacts have deterministic routines; Sylvar remains a guardian encounter',()=>{
+test('Thirty field pacts have deterministic routines; Sylvar remains a guardian encounter',()=>{
   assert.equal(legacyRoutineIds.length,8)
-  assert.equal(researchIds.length,20)
+  assert.equal(researchIds.length,30)
   assert.deepEqual(new Set(researchIds),new Set(pactIds.filter(id=>id!=='mini')))
   assert.equal(ecologyProfile('mini'),null)
   assert.equal(ecologyProfile('constructor'),null)

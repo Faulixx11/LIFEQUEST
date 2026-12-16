@@ -1,8 +1,13 @@
-# LIFEQUEST · AETHERIA 3.1
+# LIFEQUEST · AETHERIA 3.2
 
 [In Greenhaven spielen](https://faulixx11.github.io/LIFEQUEST/) · [Aktivität ohne 3D eintragen](https://faulixx11.github.io/LIFEQUEST/#quick)
 
 Ein deutschsprachiges Fantasy-Abenteuer für den Browser. Erlebnisse aus deinem Alltag bringen deiner Figur Erfahrung und Materialien. Du entscheidest selbst, welche Aufgaben du ausprobieren möchtest. Pausen kosten keine Punkte.
+
+## Wildherz
+Beobachte den Saatigel am Start oder schwäche ein wildes Wesen auf 36 % Leben. Drücke **G** oder **Fangen** und triff mit Enter oder Tippen das grüne Feld. Bei Lea rechts neben Elara beginnt die Wilde Liga. Unter **H → Wilde Liga** findest du alle vier Reisenden mit ihren zwölf Staffeln. Eine passende freiwillige Aktivität oder eine Beobachtung im Spiel gibt dir Startschutz.
+
+**M** zeigt die offenen Kapitelwege. Nach dem Finale erreichst du unter **Fernlande** acht Fernfeuer mit Duellen und Rückreiseportalen. Leere Vorräte kosten beim Weiterwandern Leben. Raste kostenlos über die Vorratsanzeige. Bei einer Niederlage verlierst du 8 % Gold, höchstens 25. Ausrüstung und Gefährten bleiben.
 
 ## Dein erster Ausflug
 
@@ -19,7 +24,7 @@ Vier Orte teilen eine zusammenhängende 3D-Welt. Die Landschaft entsteht abschni
 
 Nami an der Küste, Iven in den Bergen und Maelis in Eldoria führen durch die Geschichte. Jeder Ort hat zwei Wegzeichen und einen eigenen Dungeon. Halte außerhalb der Orte Ausschau nach Aetherlings. Im Bestiarium kannst du passende Arten mit einem Runensiegel an dich binden. Ein Begleiter wird stärker und kann auf Funde aufmerksam machen.
 
-**Abenteuerbuch → Sternenstraße** öffnet nach Elyr die Übersicht der vier Lichter. Bezwinge zuerst die drei äußeren Prüfungen. Nach Orvyn öffnet der Spiegelkompass den Weg zum Sternenregenten. Jede Truhe gibt einmalig 80 Gold oder 12 Essenz. Die ersten drei Lichter geben je 10 % Reisetempo auf Straßen, das Finale erhöht den Gesamtbonus auf 50 %. Der Bonus pausiert im Kampf. Bei einem Rückzug über 28 m, einer Niederlage oder einem Neustart beginnt der aktuelle Versuch neu.
+**Abenteuerbuch → Sternenstraße** öffnet die Übersicht der vier Lichter. Nach dem Finale öffnet sich die gesamte Welt. Bezwinge zuerst die drei äußeren Prüfungen. Nach Orvyn öffnet der Spiegelkompass den Weg zum Sternenregenten. Jede Truhe gibt einmalig 80 Gold oder 12 Essenz. Die ersten drei Lichter geben je 10 % Reisetempo auf Straßen, das Finale erhöht den Gesamtbonus auf 50 %. Der Bonus pausiert im Kampf. Bei einem Rückzug über 28 m, einer Niederlage oder einem Neustart beginnt der aktuelle Versuch neu.
 
 „Zeit für mich“ bringt deiner Figur Quellwasser. „Kochen“ bringt Reisebrot. Dein eigenes Essen und Trinken wird weder gemessen noch bewertet. Nur die zurückgelegte Strecke und das Klima wirken auf die Vorräte der Figur. Tippe auf die Vorratsanzeige, um auch ohne Eintrag kostenlos zu rasten.
 

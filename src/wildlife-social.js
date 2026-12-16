@@ -5,7 +5,9 @@ const families=Object.freeze({
   rimeveil:'sky',stormfin:'sky',owl:'sky',wisp:'sky',ray:'sky',tideglow:'sky',starbloom:'sky',
   prismback:'stone',echocoil:'stone',golem:'stone',crab:'stone',
   briarfox:'trail',moonpelt:'trail',sandskein:'trail',
-  cinderhorn:'solo',drake:'solo'
+  cinderhorn:'solo',drake:'solo',
+  seedhog:'grove',budtapir:'grove',copperboar:'solo',foamnewt:'grove',sailbeak:'trail',
+  sunscarab:'stone',frostyak:'stone',windhoof:'trail',emberpang:'solo',nightfan:'trail'
 })
 export const socialLabels=Object.freeze({
   gather:'Sammelt Licht mit anderen',chorus:'Schwingt im Schwarm',watchmate:'Hält gemeinsam Wache',

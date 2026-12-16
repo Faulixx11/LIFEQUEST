@@ -13,7 +13,17 @@ const profiles={
   moonpelt:['night','Sonne',3.0,1.5,19,.32,'trail','skittish'],
   stormfin:['day','Schnee',3.5,1.43,16,.28,'circle','orbit'],
   starbloom:['night','Sonne',2.0,.92,20,.42,'bloom','curious'],
-  reedshield:['day','Regen',1.15,.52,23,.5,'forage','sentinel']
+  reedshield:['day','Regen',1.15,.52,23,.5,'forage','sentinel'],
+  seedhog:['day','Regen',1.65,.86,13,.4,'forage','curious'],
+  budtapir:['dusk','Regen',2.2,.95,21,.43,'forage','curious'],
+  copperboar:['day','Regen',2.45,1.18,19,.32,'patrol','territorial'],
+  foamnewt:['dusk','Regen',1.75,1.2,15,.36,'trail','curious'],
+  sailbeak:['day','Sonne',3.1,1.54,16,.3,'trail','skittish'],
+  sunscarab:['day','Sonne',1.24,.74,18,.48,'watch','sentinel'],
+  frostyak:['day','Schnee',1.6,.68,26,.46,'watch','sentinel'],
+  windhoof:['dusk','Sonne',3.6,1.85,17,.27,'trail','skittish'],
+  emberpang:['night','Sonne',1.86,.98,23,.4,'patrol','territorial'],
+  nightfan:['night','Sonne',2.9,1.13,18,.37,'circle','orbit']
 }
 export const routineIds=Object.keys(profiles)
 // Legacy encounter ranges and story IDs stay unchanged; only idle routines
@@ -96,7 +106,8 @@ export function routineSample(id,{time=0,seed=86603,home,player,position=home,en
 const hints={
   briarfox:['trail',18,'Rankenspur'],moonpelt:['trail',20,'Mondspur'],
   tideglow:['light',18,'Quelllicht'],rimeveil:['light',16,'Reiflicht'],
-  sandskein:['wind',17,'Sandtanz'],stormfin:['wind',20,'Sturmsegel']
+  sandskein:['wind',17,'Sandtanz'],stormfin:['wind',20,'Sturmsegel'],
+  sailbeak:['wind',17,'Segelwind'],windhoof:['trail',19,'Hufspur'],nightfan:['light',18,'Mondlicht']
 }
 export function companionHint(bond){
   const h=hints[bond?.id]

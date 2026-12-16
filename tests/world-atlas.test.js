@@ -150,7 +150,7 @@ test('a new ore deposit is collected through the existing field and persisted on
  const s={style:{skin:'#edb384',hair:'#653421',shirt:'#234956',pants:'#42657f',shoes:'#85492b',cut:0,hat:0},
   zone:'green',quality:'Low',history:[],seals:[],visits:[],xp:0,coins:0,wood:0,stone:0,met:true,weather:'Sonne'}
  initRpg(s);initWilds(s);initEconomy(s);initFauna(s)
- s.wilds.open=true;s.wilds.fragment=true
+ s.boss=true;s.wilds.open=true;s.wilds.fragment=true
  let target
  for(let i=6;i<=12&&!target;i++)for(let j=-6;j<=6&&!target;j++)
   target=generateChunk(i,j,s.wilds.seed).sites.find(p=>p.id.startsWith('atlas:v1:')&&p.loot==='ore')
